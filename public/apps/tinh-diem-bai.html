@@ -1,0 +1,1609 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Tính Điểm Bài - created by Duchv</title>
+  <style>
+    :root {
+      --bg: #0B1120;
+      --bg-card: #131C31;
+      --bg-card-2: #1A2540;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --text: #F8FAFC;
+      --text-muted: #94A3B8;
+      --emerald: #10B981;
+      --emerald-soft: rgba(16, 185, 129, 0.16);
+      --gold: #F59E0B;
+      --gold-soft: rgba(245, 158, 11, 0.16);
+      --red: #EF4444;
+      --red-soft: rgba(239, 68, 68, 0.16);
+      --blue: #3B82F6;
+      --radius: 16px;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    input, textarea {
+      user-select: text;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      font-size: 15px;
+      line-height: 1.4;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    .num {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Header */
+    .header {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: rgba(11, 17, 32, 0.92);
+      backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 16px 10px;
+    }
+
+    .header-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #10B981, #059669);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+      box-shadow: 0 4px 14px rgba(16, 185, 129, 0.35);
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      font-size: 17px;
+      font-weight: 800;
+      letter-spacing: -0.2px;
+      color: #fff;
+    }
+
+    .brand-sub {
+      font-size: 11px;
+      color: var(--gold);
+      font-weight: 600;
+      letter-spacing: 0.3px;
+    }
+
+    .header-actions {
+      display: flex;
+      gap: 8px;
+    }
+
+    .icon-btn {
+      background: var(--bg-card-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 11px;
+      padding: 8px 11px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      transition: transform 0.1s ease, background 0.15s ease;
+    }
+
+    .icon-btn:active {
+      transform: scale(0.95);
+    }
+
+    /* Main container */
+    .container {
+      padding: 12px 14px 128px;
+      max-width: 680px;
+      margin: 0 auto;
+    }
+
+    /* Config Card */
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+      margin-bottom: 12px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+    }
+
+    .section-label {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: var(--text-muted);
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .price-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .price-input-wrap {
+      flex: 1;
+      position: relative;
+      display: flex;
+      align-items: center;
+      background: var(--bg);
+      border: 1px solid var(--border-strong);
+      border-radius: 12px;
+      padding: 0 12px;
+    }
+
+    .price-input-wrap:focus-within {
+      border-color: var(--emerald);
+      box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.2);
+    }
+
+    .price-input {
+      width: 100%;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: var(--gold);
+      font-size: 18px;
+      font-weight: 800;
+      padding: 10px 0;
+    }
+
+    .currency-tag {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-muted);
+      margin-left: 6px;
+      white-space: nowrap;
+    }
+
+    .chip-scroll {
+      display: flex;
+      gap: 7px;
+      overflow-x: auto;
+      padding-bottom: 2px;
+      scrollbar-width: none;
+    }
+    .chip-scroll::-webkit-scrollbar { display: none; }
+
+    .chip {
+      background: var(--bg-card-2);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 12px;
+      font-weight: 700;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .chip.active {
+      background: var(--emerald-soft);
+      border-color: var(--emerald);
+      color: var(--emerald);
+    }
+
+    .chip:active {
+      transform: scale(0.95);
+    }
+
+    /* Player count bar */
+    .players-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+    }
+
+    .count-control {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .count-badge {
+      background: var(--bg);
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      padding: 6px 12px;
+      font-weight: 800;
+      font-size: 14px;
+      color: #fff;
+      cursor: pointer;
+    }
+
+    .btn-sm {
+      background: var(--bg-card-2);
+      border: 1px solid var(--border-strong);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 7px 12px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .btn-sm.primary {
+      background: var(--emerald-soft);
+      border-color: var(--emerald);
+      color: var(--emerald);
+    }
+
+    .btn-sm:active { transform: scale(0.95); }
+
+    /* Round Summary Banner */
+    .round-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(245, 158, 11, 0.08));
+      border: 1px solid rgba(16, 185, 129, 0.28);
+      border-radius: 14px;
+      padding: 11px 14px;
+      margin-bottom: 12px;
+    }
+
+    .round-banner-left {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .round-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: #fff;
+    }
+
+    .round-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .round-pot {
+      text-align: right;
+    }
+
+    .round-pot-label {
+      font-size: 11px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      font-weight: 700;
+    }
+
+    .round-pot-value {
+      font-size: 18px;
+      font-weight: 800;
+      color: var(--gold);
+    }
+
+    /* Player Card */
+    .player-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .player-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 13px 14px;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .player-card.is-winner {
+      border-color: var(--emerald);
+      background: linear-gradient(180deg, rgba(16, 185, 129, 0.12), var(--bg-card));
+      box-shadow: 0 6px 20px rgba(16, 185, 129, 0.14);
+    }
+
+    .player-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .player-identity {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex: 1;
+      min-width: 0;
+    }
+
+    .avatar {
+      width: 36px;
+      height: 36px;
+      border-radius: 11px;
+      background: var(--bg-card-2);
+      border: 1px solid var(--border-strong);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 14px;
+      color: var(--emerald);
+      flex-shrink: 0;
+    }
+
+    .is-winner .avatar {
+      background: var(--emerald);
+      color: #06281E;
+      border-color: var(--emerald);
+    }
+
+    .player-name-input {
+      background: transparent;
+      border: none;
+      border-bottom: 1px dashed transparent;
+      color: #fff;
+      font-size: 16px;
+      font-weight: 700;
+      padding: 2px 4px;
+      width: 100%;
+      min-width: 0;
+      outline: none;
+    }
+
+    .player-name-input:focus {
+      border-bottom-color: var(--emerald);
+      background: rgba(255, 255, 255, 0.04);
+      border-radius: 6px;
+    }
+
+    .player-total {
+      text-align: right;
+      flex-shrink: 0;
+    }
+
+    .total-label {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .total-val {
+      font-size: 14px;
+      font-weight: 800;
+    }
+
+    .pos { color: var(--emerald); }
+    .neg { color: var(--red); }
+    .zero { color: var(--text-muted); }
+
+    .player-controls {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 13px;
+      padding: 8px 10px;
+    }
+
+    .stepper {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .step-btn {
+      width: 42px;
+      height: 42px;
+      border-radius: 11px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-card-2);
+      color: #fff;
+      font-size: 22px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    .step-btn:active {
+      transform: scale(0.92);
+      background: var(--emerald-soft);
+      border-color: var(--emerald);
+    }
+
+    .cards-display {
+      min-width: 56px;
+      text-align: center;
+      cursor: pointer;
+    }
+
+    .cards-num {
+      font-size: 22px;
+      font-weight: 900;
+      color: #fff;
+      line-height: 1.1;
+    }
+
+    .cards-unit {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    .round-money {
+      text-align: right;
+      flex: 1;
+    }
+
+    .round-money-val {
+      font-size: 16px;
+      font-weight: 800;
+    }
+
+    .round-money-hint {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .player-quick-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-top: 9px;
+    }
+
+    .quick-pills {
+      display: flex;
+      gap: 5px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .quick-pills::-webkit-scrollbar { display: none; }
+
+    .q-pill {
+      background: var(--bg-card-2);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      border-radius: 8px;
+      padding: 5px 9px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .q-pill.win {
+      background: var(--emerald-soft);
+      border-color: rgba(16, 185, 129, 0.4);
+      color: var(--emerald);
+    }
+
+    .q-pill:active { transform: scale(0.94); }
+
+    .del-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      font-size: 16px;
+      padding: 4px 6px;
+      cursor: pointer;
+      border-radius: 8px;
+    }
+    .del-btn:active { color: var(--red); background: var(--red-soft); }
+
+    /* Footer signature */
+    .footer-credit {
+      text-align: center;
+      padding: 18px 10px 6px;
+      font-size: 12px;
+      color: var(--text-muted);
+      letter-spacing: 0.4px;
+    }
+
+    .footer-credit span {
+      color: var(--gold);
+      font-weight: 700;
+    }
+
+    /* Bottom Fixed Action Bar */
+    .bottom-bar {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 60;
+      background: rgba(11, 17, 32, 0.95);
+      backdrop-filter: blur(16px);
+      border-top: 1px solid var(--border);
+      padding: 10px 14px 14px;
+    }
+
+    .bottom-inner {
+      max-width: 680px;
+      margin: 0 auto;
+      display: flex;
+      gap: 9px;
+    }
+
+    .btn-secondary {
+      background: var(--bg-card-2);
+      border: 1px solid var(--border-strong);
+      color: var(--text);
+      border-radius: 13px;
+      padding: 13px 14px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .btn-primary {
+      flex: 1;
+      background: linear-gradient(135deg, #10B981, #059669);
+      border: none;
+      color: #042218;
+      border-radius: 13px;
+      padding: 13px 16px;
+      font-size: 15px;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 6px 20px rgba(16, 185, 129, 0.35);
+    }
+
+    .btn-primary:active, .btn-secondary:active {
+      transform: scale(0.97);
+    }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(0, 0, 0, 0.72);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-sheet {
+      width: 100%;
+      max-width: 680px;
+      max-height: 85vh;
+      background: var(--bg-card);
+      border-top-left-radius: 22px;
+      border-top-right-radius: 22px;
+      border: 1px solid var(--border-strong);
+      border-bottom: none;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      animation: slideUp 0.2s ease-out;
+    }
+
+    @keyframes slideUp {
+      from { transform: translateY(30px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 12px;
+    }
+
+    .modal-title {
+      font-size: 17px;
+      font-weight: 800;
+    }
+
+    .modal-close {
+      background: var(--bg-card-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 6px 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .modal-body {
+      overflow-y: auto;
+      padding-bottom: 16px;
+    }
+
+    .rank-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 11px 12px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      margin-bottom: 8px;
+    }
+
+    .settle-item {
+      padding: 11px 12px;
+      background: var(--gold-soft);
+      border: 1px solid rgba(245, 158, 11, 0.3);
+      border-radius: 12px;
+      margin-bottom: 8px;
+      font-size: 14px;
+    }
+
+    .history-item {
+      padding: 11px 12px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      margin-bottom: 8px;
+    }
+
+    .history-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 13px;
+      font-weight: 700;
+      margin-bottom: 6px;
+      color: var(--gold);
+    }
+
+    .history-detail {
+      font-size: 12px;
+      color: var(--text-muted);
+      line-height: 1.5;
+    }
+
+    .history-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+    }
+
+    .btn-mini {
+      background: var(--bg-card-2);
+      border: 1px solid var(--border-strong);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 5px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .btn-mini.edit {
+      color: var(--gold);
+      border-color: rgba(245, 158, 11, 0.35);
+    }
+
+    .btn-mini.del {
+      color: var(--red);
+      border-color: rgba(239, 68, 68, 0.35);
+    }
+
+    .edit-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      margin-bottom: 7px;
+    }
+
+    .winner-chip {
+      background: var(--bg-card-2);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      border-radius: 999px;
+      padding: 7px 13px;
+      font-size: 13px;
+      font-weight: 700;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .winner-chip.active {
+      background: var(--emerald-soft);
+      border-color: var(--emerald);
+      color: var(--emerald);
+      box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.3);
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      top: 72px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px);
+      background: #1E293B;
+      color: #fff;
+      border: 1px solid var(--emerald);
+      padding: 9px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 700;
+      z-index: 200;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.2s ease;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+      white-space: nowrap;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+
+  <header class="header">
+    <div class="header-top">
+      <div class="brand">
+        <div class="brand-icon">♠️</div>
+        <div>
+          <div class="brand-title">Tính Điểm Bài</div>
+          <div class="brand-sub">created by Duchv</div>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button class="icon-btn" onclick="openModal('summary')">📊 Tổng kết</button>
+        <button class="icon-btn" onclick="openModal('history')">🕒 Lịch sử</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Config Card -->
+    <section class="card">
+      <div class="section-label">
+        <span>💰 Tiền mỗi lá bài (VNĐ)</span>
+        <span id="unitDisplay" class="num" style="color: var(--gold);">5.000 đ / lá</span>
+      </div>
+
+      <div class="price-row">
+        <div class="price-input-wrap">
+          <input id="priceInput" class="price-input num" type="number" inputmode="numeric" min="0" step="500" value="5000" oninput="onPriceChange(this.value)" />
+          <span class="currency-tag">VNĐ / lá</span>
+        </div>
+      </div>
+
+      <div class="chip-scroll" id="priceChips">
+        <button class="chip" data-val="1000" onclick="setPrice(1000)">1.000đ</button>
+        <button class="chip" data-val="2000" onclick="setPrice(2000)">2.000đ</button>
+        <button class="chip active" data-val="5000" onclick="setPrice(5000)">5.000đ</button>
+        <button class="chip" data-val="10000" onclick="setPrice(10000)">10.000đ</button>
+        <button class="chip" data-val="20000" onclick="setPrice(20000)">20.000đ</button>
+        <button class="chip" data-val="50000" onclick="setPrice(50000)">50.000đ</button>
+        <button class="chip" data-val="100000" onclick="setPrice(100000)">100.000đ</button>
+      </div>
+
+      <div class="players-toolbar">
+        <div class="count-control">
+          <span style="font-size: 13px; color: var(--text-muted); font-weight: 600;">Số người chơi:</span>
+          <button class="count-badge num" onclick="promptPlayerCount()">
+            <span id="playerCountLabel">4</span> người ✎
+          </button>
+        </div>
+        <div style="display:flex; gap:6px;">
+          <button class="btn-sm primary" onclick="addPlayer()">+ Thêm người</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Round Banner -->
+    <section class="round-banner">
+      <div class="round-banner-left">
+        <div class="round-title">Ván hiện tại #<span id="roundNumber" class="num">1</span></div>
+        <div class="round-sub" id="roundHint">Chạm 🏆 Thắng (0 lá) hoặc chỉnh số lá</div>
+      </div>
+      <div class="round-pot">
+        <div class="round-pot-label">Tổng tiền ván</div>
+        <div class="round-pot-value num" id="roundPot">0 đ</div>
+      </div>
+    </section>
+
+    <!-- Winner Selector -->
+    <section class="card" style="padding: 11px 14px;">
+      <div class="section-label" style="margin-bottom: 8px;">
+        <span>🏆 Người chiến thắng ván #<span id="roundNumberWinner" class="num">1</span></span>
+        <span id="winnerStatusText" style="color: var(--emerald); font-size: 11px; text-transform: none;">Chưa chọn</span>
+      </div>
+      <div class="chip-scroll" id="winnerSelector"></div>
+    </section>
+
+    <!-- Players List -->
+    <section class="player-list" id="playerList"></section>
+
+    <div class="footer-credit">
+      Designed &amp; Developed by <span>Duchv</span>
+    </div>
+  </main>
+
+  <!-- Bottom Action Bar -->
+  <div class="bottom-bar">
+    <div class="bottom-inner">
+      <button class="btn-secondary" onclick="resetCurrentRound()">↺ Về 0 lá</button>
+      <button class="btn-primary" onclick="commitRound()">✅ Chốt Ván & Cộng Tiền</button>
+    </div>
+  </div>
+
+  <!-- Modal -->
+  <div class="modal-backdrop" id="modalBackdrop" onclick="if(event.target===this) closeModal()">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <div class="modal-title" id="modalTitle">Tổng kết</div>
+        <button class="modal-close" onclick="closeModal()">Đóng</button>
+      </div>
+      <div class="modal-body" id="modalBody"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const STORAGE_KEY = 'duchv_card_score_v1';
+
+    let state = {
+      pricePerCard: 5000,
+      roundNumber: 1,
+      winnerId: null,
+      players: [
+        { id: 1, name: 'Người 1', cards: 0, totalMoney: 0 },
+        { id: 2, name: 'Người 2', cards: 0, totalMoney: 0 },
+        { id: 3, name: 'Người 3', cards: 0, totalMoney: 0 },
+        { id: 4, name: 'Người 4', cards: 0, totalMoney: 0 }
+      ],
+      history: [],
+      nextId: 5
+    };
+
+    let editDraft = null;
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.players) && parsed.players.length >= 2) {
+            state = parsed;
+          }
+        }
+      } catch (e) {}
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {}
+    }
+
+    function formatVND(amount) {
+      const abs = Math.abs(Math.round(amount));
+      const formatted = abs.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+      if (amount > 0) return '+' + formatted + ' đ';
+      if (amount < 0) return '-' + formatted + ' đ';
+      return '0 đ';
+    }
+
+    function formatPlainVND(amount) {
+      const abs = Math.abs(Math.round(amount));
+      return abs.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ' đ';
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => el.classList.remove('show'), 2100);
+    }
+
+    function setPrice(val) {
+      state.pricePerCard = Math.max(0, parseInt(val, 10) || 0);
+      document.getElementById('priceInput').value = state.pricePerCard;
+      saveState();
+      render();
+    }
+
+    function onPriceChange(val) {
+      state.pricePerCard = Math.max(0, parseInt(val, 10) || 0);
+      saveState();
+      renderPriceUI();
+      renderRoundAndPlayersOnly();
+    }
+
+    function addPlayer() {
+      const idx = state.players.length + 1;
+      state.players.push({
+        id: state.nextId++,
+        name: 'Người ' + idx,
+        cards: 0,
+        totalMoney: 0
+      });
+      saveState();
+      render();
+      showToast('Đã thêm Người ' + idx);
+    }
+
+    function removePlayer(id) {
+      if (state.players.length <= 2) {
+        showToast('Cần tối thiểu 2 người chơi');
+        return;
+      }
+      state.players = state.players.filter(p => p.id !== id);
+      if (state.winnerId === id) state.winnerId = null;
+      saveState();
+      render();
+    }
+
+    function promptPlayerCount() {
+      const input = prompt('Nhập số lượng người chơi (tối thiểu 2, không giới hạn):', state.players.length);
+      if (input === null) return;
+      const count = parseInt(input, 10);
+      if (isNaN(count) || count < 2) {
+        showToast('Vui lòng nhập số từ 2 trở lên');
+        return;
+      }
+      if (count > state.players.length) {
+        while (state.players.length < count) {
+          const idx = state.players.length + 1;
+          state.players.push({ id: state.nextId++, name: 'Người ' + idx, cards: 0, totalMoney: 0 });
+        }
+      } else if (count < state.players.length) {
+        state.players = state.players.slice(0, count);
+      }
+      saveState();
+      render();
+      showToast('Đã cập nhật ' + count + ' người chơi');
+    }
+
+    function selectWinner(id) {
+      if (state.winnerId === id) {
+        state.winnerId = null;
+      } else {
+        state.winnerId = id;
+        const p = state.players.find(x => x.id === id);
+        if (p) p.cards = 0;
+      }
+      saveState();
+      render();
+    }
+
+    function updateName(id, name) {
+      const p = state.players.find(x => x.id === id);
+      if (p) {
+        p.name = name.trim() || ('Người ' + id);
+        saveState();
+        renderWinnerSelector();
+      }
+    }
+
+    function changeCards(id, delta) {
+      const p = state.players.find(x => x.id === id);
+      if (!p) return;
+      p.cards = Math.max(0, p.cards + delta);
+      if (p.cards > 0 && state.winnerId === id) {
+        state.winnerId = null;
+      }
+      saveState();
+      render();
+    }
+
+    function setCards(id, count) {
+      const p = state.players.find(x => x.id === id);
+      if (!p) return;
+      p.cards = Math.max(0, parseInt(count, 10) || 0);
+      if (p.cards === 0) {
+        state.winnerId = id;
+      } else if (state.winnerId === id) {
+        state.winnerId = null;
+      }
+      saveState();
+      render();
+    }
+
+    function promptCards(id) {
+      const p = state.players.find(x => x.id === id);
+      if (!p) return;
+      const val = prompt('Nhập số lá còn lại của ' + p.name + ':', p.cards);
+      if (val === null) return;
+      const num = parseInt(val, 10);
+      if (!isNaN(num) && num >= 0) {
+        p.cards = num;
+        if (p.cards > 0 && state.winnerId === id) {
+          state.winnerId = null;
+        }
+        saveState();
+        render();
+      }
+    }
+
+    function computeRoundDeltas() {
+      const price = state.pricePerCard;
+      const explicitWinner = state.players.find(p => p.id === state.winnerId);
+      const losers = state.players.filter(p => p.cards > 0 && (!explicitWinner || p.id !== explicitWinner.id));
+
+      let totalLoserMoney = 0;
+      const deltas = {};
+
+      for (const p of state.players) {
+        if (explicitWinner && p.id === explicitWinner.id) {
+          deltas[p.id] = 0;
+        } else if (p.cards > 0) {
+          const loss = p.cards * price;
+          deltas[p.id] = -loss;
+          totalLoserMoney += loss;
+        } else {
+          deltas[p.id] = 0;
+        }
+      }
+
+      if (explicitWinner) {
+        deltas[explicitWinner.id] = totalLoserMoney;
+        return { deltas, totalLoserMoney, hasWinner: true, winnerId: explicitWinner.id };
+      }
+
+      const winners = state.players.filter(p => p.cards === 0);
+      if (winners.length > 0 && losers.length > 0) {
+        const share = totalLoserMoney / winners.length;
+        for (const w of winners) {
+          deltas[w.id] = share;
+        }
+        return { deltas, totalLoserMoney, hasWinner: true, winnerId: null };
+      }
+
+      return { deltas, totalLoserMoney, hasWinner: false, winnerId: null };
+    }
+
+    function resetCurrentRound() {
+      for (const p of state.players) p.cards = 0;
+      state.winnerId = null;
+      saveState();
+      render();
+      showToast('Đã đặt lại số lá về 0');
+    }
+
+    function commitRound() {
+      const { deltas, totalLoserMoney, hasWinner, winnerId } = computeRoundDeltas();
+      if (totalLoserMoney === 0) {
+        showToast('Chưa có ai còn lá bài nào để tính tiền');
+        return;
+      }
+
+      const explicitWinner = state.players.find(p => p.id === winnerId);
+      const snapshot = state.players.map(p => ({
+        id: p.id,
+        name: p.name,
+        cards: p.cards,
+        delta: deltas[p.id] || 0
+      }));
+
+      for (const p of state.players) {
+        p.totalMoney += (deltas[p.id] || 0);
+        p.cards = 0;
+      }
+
+      state.history.unshift({
+        round: state.roundNumber,
+        pricePerCard: state.pricePerCard,
+        totalPot: totalLoserMoney,
+        hasWinner,
+        winnerId: winnerId || null,
+        winnerName: explicitWinner ? explicitWinner.name : null,
+        details: snapshot,
+        time: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
+      });
+
+      state.winnerId = null;
+      state.roundNumber += 1;
+      saveState();
+      render();
+      showToast('Đã chốt ván #' + (state.roundNumber - 1) + ' (' + formatPlainVND(totalLoserMoney) + ')');
+    }
+
+    function undoLastRound() {
+      if (state.history.length === 0) return;
+      const last = state.history.shift();
+      for (const item of last.details) {
+        const p = state.players.find(x => x.id === item.id);
+        if (p) {
+          p.totalMoney -= item.delta;
+        }
+      }
+      state.roundNumber = Math.max(1, state.roundNumber - 1);
+      saveState();
+      render();
+      openModal('history');
+      showToast('Đã hoàn tác ván #' + last.round);
+    }
+
+    function resetAllData() {
+      if (!confirm('Xóa toàn bộ điểm tổng và lịch sử các ván?')) return;
+      for (const p of state.players) {
+        p.cards = 0;
+        p.totalMoney = 0;
+      }
+      state.history = [];
+      state.roundNumber = 1;
+      saveState();
+      closeModal();
+      render();
+      showToast('Đã làm mới toàn bộ phiên chơi');
+    }
+
+    function renderPriceUI() {
+      document.getElementById('unitDisplay').textContent = formatPlainVND(state.pricePerCard) + ' / lá';
+      const chips = document.querySelectorAll('#priceChips .chip');
+      chips.forEach(c => {
+        const v = parseInt(c.getAttribute('data-val'), 10);
+        c.classList.toggle('active', v === state.pricePerCard);
+      });
+    }
+
+    function renderWinnerSelector() {
+      document.getElementById('roundNumberWinner').textContent = state.roundNumber;
+      const selected = state.players.find(p => p.id === state.winnerId);
+      const statusEl = document.getElementById('winnerStatusText');
+      statusEl.textContent = selected ? ('🏆 ' + selected.name) : 'Chưa chọn (tự tính người 0 lá)';
+      statusEl.style.color = selected ? 'var(--emerald)' : 'var(--text-muted)';
+
+      const selEl = document.getElementById('winnerSelector');
+      selEl.innerHTML = state.players.map(p => `
+        <button class="winner-chip ${state.winnerId === p.id ? 'active' : ''}" onclick="selectWinner(${p.id})">
+          ${state.winnerId === p.id ? '🏆 ' : ''}${escapeHtml(p.name)}
+        </button>
+      `).join('');
+    }
+
+    function renderRoundAndPlayersOnly() {
+      renderWinnerSelector();
+      const { deltas, totalLoserMoney, hasWinner, winnerId } = computeRoundDeltas();
+      document.getElementById('roundNumber').textContent = state.roundNumber;
+      document.getElementById('roundPot').textContent = formatPlainVND(totalLoserMoney);
+      document.getElementById('playerCountLabel').textContent = state.players.length;
+
+      const hint = document.getElementById('roundHint');
+      const selected = state.players.find(p => p.id === winnerId);
+      if (selected) {
+        hint.textContent = selected.name + ' thắng ván này (nhận ' + formatPlainVND(totalLoserMoney) + ')';
+      } else if (totalLoserMoney === 0) {
+        hint.textContent = 'Chọn người thắng hoặc nhập số lá còn lại';
+      } else if (hasWinner) {
+        hint.textContent = 'Người 0 lá tự động nhận toàn bộ tiền ván';
+      } else {
+        hint.textContent = 'Chưa có người 0 lá (tính tiền trừ từng người)';
+      }
+
+      const listEl = document.getElementById('playerList');
+      listEl.innerHTML = state.players.map((p, idx) => {
+        const delta = deltas[p.id] || 0;
+        const isWinner = winnerId ? (p.id === winnerId) : (hasWinner && p.cards === 0);
+        const totalClass = p.totalMoney > 0 ? 'pos' : (p.totalMoney < 0 ? 'neg' : 'zero');
+        const deltaClass = delta > 0 ? 'pos' : (delta < 0 ? 'neg' : 'zero');
+        const initials = (p.name || ('N' + (idx + 1))).trim().charAt(0).toUpperCase();
+
+        return `
+          <div class="player-card ${isWinner ? 'is-winner' : ''}">
+            <div class="player-top">
+              <div class="player-identity">
+                <div class="avatar">${isWinner ? '🏆' : initials}</div>
+                <input class="player-name-input" type="text" value="${escapeHtml(p.name)}"
+                  onchange="updateName(${p.id}, this.value)" placeholder="Tên người chơi" />
+              </div>
+              <div class="player-total">
+                <div class="total-label">Tổng tích lũy</div>
+                <div class="total-val num ${totalClass}">${formatVND(p.totalMoney)}</div>
+              </div>
+            </div>
+
+            <div class="player-controls">
+              <div class="stepper">
+                <button class="step-btn" onclick="changeCards(${p.id}, -1)">−</button>
+                <div class="cards-display" onclick="promptCards(${p.id})">
+                  <div class="cards-num num">${p.cards}</div>
+                  <div class="cards-unit">lá bài</div>
+                </div>
+                <button class="step-btn" onclick="changeCards(${p.id}, 1)">+</button>
+              </div>
+              <div class="round-money">
+                <div class="round-money-val num ${deltaClass}">${formatVND(delta)}</div>
+                <div class="round-money-hint">
+                  ${p.cards > 0 ? `${p.cards} × ${formatPlainVND(state.pricePerCard)}` : (isWinner ? 'Thắng ván này' : '0 lá')}
+                </div>
+              </div>
+            </div>
+
+            <div class="player-quick-row">
+              <div class="quick-pills">
+                <button class="q-pill win" onclick="selectWinner(${p.id})">🏆 Thắng</button>
+                <button class="q-pill" onclick="setCards(${p.id}, 1)">1</button>
+                <button class="q-pill" onclick="setCards(${p.id}, 2)">2</button>
+                <button class="q-pill" onclick="setCards(${p.id}, 3)">3</button>
+                <button class="q-pill" onclick="setCards(${p.id}, 5)">5</button>
+                <button class="q-pill" onclick="setCards(${p.id}, 10)">10</button>
+                <button class="q-pill" onclick="setCards(${p.id}, 13)">13</button>
+              </div>
+              <button class="del-btn" title="Xóa người chơi" onclick="removePlayer(${p.id})">🗑</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function render() {
+      document.getElementById('priceInput').value = state.pricePerCard;
+      renderPriceUI();
+      renderRoundAndPlayersOnly();
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function computeSettlements() {
+      const debtors = [];
+      const creditors = [];
+      for (const p of state.players) {
+        const val = Math.round(p.totalMoney);
+        if (val < 0) debtors.push({ name: p.name, amount: -val });
+        else if (val > 0) creditors.push({ name: p.name, amount: val });
+      }
+      debtors.sort((a, b) => b.amount - a.amount);
+      creditors.sort((a, b) => b.amount - a.amount);
+
+      const txs = [];
+      let i = 0, j = 0;
+      while (i < debtors.length && j < creditors.length) {
+        const pay = Math.min(debtors[i].amount, creditors[j].amount);
+        if (pay > 0) {
+          txs.push({ from: debtors[i].name, to: creditors[j].name, amount: pay });
+        }
+        debtors[i].amount -= pay;
+        creditors[j].amount -= pay;
+        if (debtors[i].amount === 0) i++;
+        if (creditors[j].amount === 0) j++;
+      }
+      return txs;
+    }
+
+    function startEditHistory(index) {
+      const h = state.history[index];
+      if (!h) return;
+      editDraft = {
+        index,
+        round: h.round,
+        pricePerCard: h.pricePerCard,
+        winnerId: h.winnerId || null,
+        details: h.details.map(d => ({ ...d }))
+      };
+      renderHistoryEditModal();
+    }
+
+    function cancelEditHistory() {
+      editDraft = null;
+      openModal('history');
+    }
+
+    function setEditPrice(val) {
+      if (!editDraft) return;
+      editDraft.pricePerCard = Math.max(0, parseInt(val, 10) || 0);
+      renderHistoryEditModal();
+    }
+
+    function selectEditWinner(id) {
+      if (!editDraft) return;
+      if (editDraft.winnerId === id) {
+        editDraft.winnerId = null;
+      } else {
+        editDraft.winnerId = id;
+        const d = editDraft.details.find(x => x.id === id);
+        if (d) d.cards = 0;
+      }
+      renderHistoryEditModal();
+    }
+
+    function changeEditCards(id, delta) {
+      if (!editDraft) return;
+      const d = editDraft.details.find(x => x.id === id);
+      if (!d) return;
+      d.cards = Math.max(0, d.cards + delta);
+      if (d.cards > 0 && editDraft.winnerId === id) {
+        editDraft.winnerId = null;
+      }
+      renderHistoryEditModal();
+    }
+
+    function computeDraftDeltas(draft) {
+      const price = draft.pricePerCard;
+      const explicitWinner = draft.details.find(d => d.id === draft.winnerId);
+      const losers = draft.details.filter(d => d.cards > 0 && (!explicitWinner || d.id !== explicitWinner.id));
+
+      let totalPot = 0;
+      const deltas = {};
+
+      for (const d of draft.details) {
+        if (explicitWinner && d.id === explicitWinner.id) {
+          deltas[d.id] = 0;
+        } else if (d.cards > 0) {
+          const loss = d.cards * price;
+          deltas[d.id] = -loss;
+          totalPot += loss;
+        } else {
+          deltas[d.id] = 0;
+        }
+      }
+
+      if (explicitWinner) {
+        deltas[explicitWinner.id] = totalPot;
+      } else {
+        const winners = draft.details.filter(d => d.cards === 0);
+        if (winners.length > 0 && losers.length > 0) {
+          const share = totalPot / winners.length;
+          for (const w of winners) deltas[w.id] = share;
+        }
+      }
+
+      return { deltas, totalPot, explicitWinner };
+    }
+
+    function saveEditHistory() {
+      if (!editDraft) return;
+      const h = state.history[editDraft.index];
+      if (!h) return;
+
+      const { deltas, totalPot, explicitWinner } = computeDraftDeltas(editDraft);
+
+      // Hoàn lại tiền cũ, cộng tiền mới vào tổng tích lũy của từng người chơi
+      for (const oldItem of h.details) {
+        const p = state.players.find(x => x.id === oldItem.id);
+        if (p) p.totalMoney -= oldItem.delta;
+      }
+
+      const newDetails = editDraft.details.map(d => {
+        const newDelta = deltas[d.id] || 0;
+        const p = state.players.find(x => x.id === d.id);
+        if (p) p.totalMoney += newDelta;
+        return {
+          id: d.id,
+          name: p ? p.name : d.name,
+          cards: d.cards,
+          delta: newDelta
+        };
+      });
+
+      h.pricePerCard = editDraft.pricePerCard;
+      h.totalPot = totalPot;
+      h.winnerId = explicitWinner ? explicitWinner.id : null;
+      h.winnerName = explicitWinner ? explicitWinner.name : null;
+      h.hasWinner = !!explicitWinner || newDetails.some(d => d.delta > 0);
+      h.details = newDetails;
+
+      editDraft = null;
+      saveState();
+      render();
+      openModal('history');
+      showToast('Đã cập nhật lại ván #' + h.round);
+    }
+
+    function deleteHistoryRound(index) {
+      const h = state.history[index];
+      if (!h) return;
+      if (!confirm('Xóa ván #' + h.round + ' và hoàn lại tiền của ván này?')) return;
+      for (const item of h.details) {
+        const p = state.players.find(x => x.id === item.id);
+        if (p) p.totalMoney -= item.delta;
+      }
+      state.history.splice(index, 1);
+      saveState();
+      render();
+      openModal('history');
+      showToast('Đã xóa ván #' + h.round);
+    }
+
+    function renderHistoryEditModal() {
+      if (!editDraft) return;
+      const title = document.getElementById('modalTitle');
+      const body = document.getElementById('modalBody');
+      const { deltas, totalPot } = computeDraftDeltas(editDraft);
+
+      title.textContent = '✏️ Sửa Ván #' + editDraft.round;
+
+      let html = `
+        <div class="section-label">Đơn giá ván này (VNĐ / lá)</div>
+        <div class="price-input-wrap" style="margin-bottom: 12px;">
+          <input class="price-input num" type="number" inputmode="numeric" min="0" step="500"
+            value="${editDraft.pricePerCard}" onchange="setEditPrice(this.value)" />
+          <span class="currency-tag">VNĐ / lá</span>
+        </div>
+
+        <div class="section-label">
+          <span>🏆 Chọn người thắng ván #${editDraft.round}</span>
+          <span class="num" style="color:var(--gold);">${formatPlainVND(totalPot)}</span>
+        </div>
+        <div class="chip-scroll" style="margin-bottom: 12px;">
+          ${editDraft.details.map(d => `
+            <button class="winner-chip ${editDraft.winnerId === d.id ? 'active' : ''}" onclick="selectEditWinner(${d.id})">
+              ${editDraft.winnerId === d.id ? '🏆 ' : ''}${escapeHtml(d.name)}
+            </button>
+          `).join('')}
+        </div>
+
+        <div class="section-label">Số lá bài từng người</div>
+        ${editDraft.details.map(d => {
+          const delta = deltas[d.id] || 0;
+          const cls = delta > 0 ? 'pos' : (delta < 0 ? 'neg' : 'zero');
+          return `
+            <div class="edit-row">
+              <div style="min-width:0; flex:1;">
+                <div style="font-weight:700; font-size:14px;">${escapeHtml(d.name)}</div>
+                <div class="num ${cls}" style="font-size:12px; font-weight:700;">${formatVND(delta)}</div>
+              </div>
+              <div class="stepper">
+                <button class="step-btn" style="width:36px; height:36px; font-size:18px;" onclick="changeEditCards(${d.id}, -1)">−</button>
+                <div class="num" style="min-width:34px; text-align:center; font-weight:800; font-size:16px;">${d.cards}</div>
+                <button class="step-btn" style="width:36px; height:36px; font-size:18px;" onclick="changeEditCards(${d.id}, 1)">+</button>
+              </div>
+            </div>
+          `;
+        }).join('')}
+
+        <div style="display:flex; gap:8px; margin-top:14px;">
+          <button class="btn-secondary" style="flex:1;" onclick="cancelEditHistory()">Hủy</button>
+          <button class="btn-primary" style="flex:2;" onclick="saveEditHistory()">💾 Lưu thay đổi</button>
+        </div>
+      `;
+
+      body.innerHTML = html;
+    }
+
+    function openModal(type) {
+      editDraft = null;
+      const backdrop = document.getElementById('modalBackdrop');
+      const title = document.getElementById('modalTitle');
+      const body = document.getElementById('modalBody');
+
+      if (type === 'summary') {
+        title.textContent = '📊 Tổng Kết & Thanh Toán';
+        const sorted = [...state.players].sort((a, b) => b.totalMoney - a.totalMoney);
+        const settlements = computeSettlements();
+
+        let html = '<div class="section-label">Bảng xếp hạng (VNĐ)</div>';
+        html += sorted.map((p, i) => {
+          const cls = p.totalMoney > 0 ? 'pos' : (p.totalMoney < 0 ? 'neg' : 'zero');
+          return `
+            <div class="rank-item">
+              <div style="font-weight:700;">#${i + 1} ${escapeHtml(p.name)}</div>
+              <div class="num ${cls}" style="font-weight:800; font-size:15px;">${formatVND(p.totalMoney)}</div>
+            </div>
+          `;
+        }).join('');
+
+        html += '<div class="section-label" style="margin-top:14px;">Gợi ý chuyển tiền nhanh</div>';
+        if (settlements.length === 0) {
+          html += '<div style="color:var(--text-muted); font-size:13px;">Chưa có khoản cần thanh toán.</div>';
+        } else {
+          html += settlements.map(t => `
+            <div class="settle-item">
+              <strong>${escapeHtml(t.from)}</strong> trả cho <strong>${escapeHtml(t.to)}</strong>:
+              <span class="num" style="color:var(--gold); font-weight:800; float:right;">${formatPlainVND(t.amount)}</span>
+            </div>
+          `).join('');
+        }
+
+        html += `
+          <div style="margin-top:16px; display:flex; gap:8px;">
+            <button class="btn-secondary" style="flex:1; color:var(--red); border-color:rgba(239,68,68,0.4);" onclick="resetAllData()">🗑 Làm mới toàn bộ</button>
+          </div>
+        `;
+        body.innerHTML = html;
+      } else {
+        title.textContent = '🕒 Lịch Sử Các Ván (' + state.history.length + ')';
+        let html = '';
+        if (state.history.length > 0) {
+          html += `<button class="btn-sm" style="width:100%; margin-bottom:12px; color:var(--gold);" onclick="undoLastRound()">↩ Hoàn tác ván gần nhất (#${state.history[0].round})</button>`;
+          html += state.history.map((h, idx) => `
+            <div class="history-item">
+              <div class="history-head">
+                <span>Ván #${h.round} • ${h.time} (${formatPlainVND(h.pricePerCard)}/lá)${h.winnerName ? ' • 🏆 ' + escapeHtml(h.winnerName) : ''}</span>
+                <span class="num">${formatPlainVND(h.totalPot)}</span>
+              </div>
+              <div class="history-detail">
+                ${h.details.map(d => `${escapeHtml(d.name)}: ${d.cards} lá (${formatVND(d.delta)})`).join(' • ')}
+              </div>
+              <div class="history-actions">
+                <button class="btn-mini edit" onclick="startEditHistory(${idx})">✏️ Sửa ván</button>
+                <button class="btn-mini del" onclick="deleteHistoryRound(${idx})">🗑 Xóa</button>
+              </div>
+            </div>
+          `).join('');
+        } else {
+          html = '<div style="text-align:center; color:var(--text-muted); padding:24px 0;">Chưa có ván nào được chốt.</div>';
+        }
+        body.innerHTML = html;
+      }
+
+      backdrop.classList.add('open');
+    }
+
+    function closeModal() {
+      document.getElementById('modalBackdrop').classList.remove('open');
+    }
+
+    window.handleAndroidBack = function() {
+      const backdrop = document.getElementById('modalBackdrop');
+      if (backdrop.classList.contains('open')) {
+        closeModal();
+        return true;
+      }
+      return false;
+    };
+
+    loadState();
+    render();
+  </script>
+</body>
+</html>

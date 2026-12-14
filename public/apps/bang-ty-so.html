@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Xem thử · Bảng Tỷ Số</title>
+<style>
+  :root { font-family: Roboto, system-ui, sans-serif; color: #f5f7ef; background: #e9eee9; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100dvh; display: grid; place-items: center; padding: 16px; }
+  button, input, select { font: inherit; }
+  [hidden] { display: none !important; }
+  button { border: 0; cursor: pointer; }
+  button:disabled { cursor: default; }
+  button:focus-visible, input:focus-visible { outline: 3px solid #4f9d7b; outline-offset: 3px; }
+  .phone { width: min(100%, 393px); min-height: min(790px, calc(100dvh - 32px)); display: flex;
+    flex-direction: column; padding: 28px 22px 23px; background: #122821; border: 6px solid #0b1914;
+    border-radius: 36px; box-shadow: 0 18px 55px #12282135; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  header h1 { flex: 1; }
+  header button { flex: none; }
+  h1 { margin: 0; font-size: 29px; line-height: 1.15; }
+  .action, .banner { background: #203a30; color: inherit; }
+  .action { min-height: 48px; border-radius: 16px; padding: 0 14px; font-size: 14px; font-weight: 700; }
+  .action:disabled { opacity: .65; }
+  .action:active:not(:disabled) { background: #2e4d40; }
+  .banner { border-radius: 20px; margin-top: 20px; padding: 15px 18px; }
+  .goal, .hint { color: #bbcec2; font-size: 14px; }
+  .goal { font-weight: 700; }
+  .status { margin-top: 5px; font-size: 21px; font-weight: 700; overflow-wrap: anywhere; }
+  .board-area { flex: 1; display: flex; flex-direction: column; gap: 6px; padding-top: 14px; }
+  .board { flex: 1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .side { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .card { display: flex; flex-direction: column; align-items: center; justify-content: center;
+    flex: 1; width: 100%; min-height: 210px; min-width: 0; border-radius: 24px; background: var(--card);
+    color: #122821; padding: 6px 10px; font-weight: 700; }
+  .card:active:not(:disabled) { filter: brightness(.9); }
+  .name { font-size: 17px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .score { font-size: clamp(64px, 22vw, 96px); line-height: 1.05; font-variant-numeric: tabular-nums; }
+  .wide-score .score { font-size: clamp(56px, 18vw, 72px); }
+  .prompt { font-size: 14px; }
+  #reset { width: 100%; }
+  .signature { margin-top: 8px; text-align: center; color: #bbcec2; font-size: 12px; }
+  .score-only h1 { visibility: hidden; }
+  .score-only #settings, .score-only .banner, .score-only .undo, .score-only #reset { display: none; }
+  .phone:fullscreen { width: 100%; height: 100%; border: 0; border-radius: 0; }
+  dialog { border: 0; border-radius: 20px; color: #122821; padding: 22px;
+    width: min(330px, calc(100% - 36px)); }
+  dialog::backdrop { background: #0b191498; }
+  dialog h2 { margin: 0 0 15px; font-size: 21px; }
+  dialog p { font-size: 15px; }
+  label { display: grid; gap: 5px; margin: 12px 0; font-size: 14px; font-weight: 700; }
+  input, select { width: 100%; padding: 10px; border: 1px solid #76877d; border-radius: 8px; color: inherit; background: white; }
+  dialog { max-height: calc(100dvh - 20px); overflow: auto; }
+  .buttons { display: flex; justify-content: flex-end; gap: 6px; margin-top: 14px; }
+  .buttons button { color: #122821; padding: 9px 12px; border-radius: 8px; background: #e9eee9; }
+  .buttons .primary { background: #a7e8bf; font-weight: 700; }
+  @media (max-width: 480px) {
+    body { padding: 0; background: #122821; }
+    .phone { width: 100%; min-height: 100dvh; border: 0; border-radius: 0; box-shadow: none; }
+  }
+  @media (orientation: landscape) and (max-height: 600px) {
+    .phone { width: min(100%, 920px); padding-block: 8px; }
+    .banner { margin-top: 6px; padding: 6px 14px; display: flex; align-items: center; gap: 16px; }
+    .status { font-size: 16px; margin: 0; }
+    .board-area { padding-top: 6px; }
+    .card { min-height: 120px; }
+    .score { font-size: 72px; }
+    .signature { margin-top: 4px; }
+  }
+</style>
+</head>
+<body>
+<main class="phone">
+  <header>
+    <h1>Bảng tỷ số</h1>
+    <button class="action" id="settings">Cài đặt</button>
+    <button class="action" id="display">Chỉ hiện điểm</button>
+  </header>
+  <section class="banner" aria-label="Trạng thái ván đấu">
+    <div class="goal" id="goal"></div>
+    <div class="status" id="status" aria-live="polite"></div>
+  </section>
+  <section class="board-area" aria-label="Bảng điểm">
+    <div class="board">
+      <div class="side">
+        <button class="card"><span class="name"></span><span class="score"></span><span class="prompt"></span></button>
+        <button class="action undo" id="undo-first">− Lùi điểm</button>
+      </div>
+      <div class="side">
+        <button class="card"><span class="name"></span><span class="score"></span><span class="prompt"></span></button>
+        <button class="action undo" id="undo-second">− Lùi điểm</button>
+      </div>
+    </div>
+    <button class="action" id="reset">Chơi ván mới</button>
+  </section>
+  <footer class="signature">
+    <div>Designed &amp; Developed by <strong>Duchv</strong></div>
+    <div>Version 1.0.0</div>
+  </footer>
+</main>
+<dialog id="settings-dialog" aria-labelledby="settings-title">
+  <form id="settings-form">
+    <h2 id="settings-title">Cài đặt trận đấu</h2>
+    <label>Tên người chơi 1<input id="name-first" maxlength="30"></label>
+    <label>Màu nền người chơi 1<select id="color-first"></select></label>
+    <label>Tên người chơi 2<input id="name-second" maxlength="30"></label>
+    <label>Màu nền người chơi 2<select id="color-second"></select></label>
+    <label>Điểm để thắng<input id="target" type="number" min="1" max="999" step="1" required></label>
+    <div class="buttons"><button type="button" id="cancel-settings">Hủy</button><button class="primary">Lưu</button></div>
+  </form>
+</dialog>
+<dialog id="confirm-dialog" aria-labelledby="confirm-title">
+  <form method="dialog">
+    <h2 id="confirm-title"></h2>
+    <p id="confirm-message"></p>
+    <div class="buttons"><button value="cancel" autofocus>Hủy</button><button value="accept" class="primary" id="accept"></button></div>
+  </form>
+</dialog>
+<script>
+  const defaults = ['Người chơi 1', 'Người chơi 2'];
+  const palette = [
+    ['Xanh bạc hà', '#a7e8bf'], ['Cam đào', '#f3cda6'], ['Xanh da trời', '#b3d9ff'],
+    ['Tím lavender', '#e0c7f7'], ['Hồng phấn', '#f3bfd1'], ['Vàng nhạt', '#f7e697'],
+    ['Vàng', '#ffd600'], ['Trắng', '#ffffff'], ['Đỏ', '#ff6363'],
+    ['Xanh dương', '#4c9aff'], ['Xanh lá', '#49cb67']
+  ];
+  const storageKey = 'bang-ty-so-preview-v1';
+  let match = { names: [...defaults], scores: [0, 0], colors: [0, 1], target: 7 };
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey));
+    if (saved) match = { ...match, ...saved };
+  } catch {
+    // The preview can run in a browser that blocks local storage for files.
+  }
+
+  const get = id => document.getElementById(id);
+  const cards = [...document.querySelectorAll('.card')];
+  const phone = document.querySelector('.phone');
+  const undo = [get('undo-first'), get('undo-second')];
+  const settings = get('settings-dialog');
+  const confirmation = get('confirm-dialog');
+  const nameFields = [get('name-first'), get('name-second')];
+  const colorFields = [get('color-first'), get('color-second')];
+  for (const field of colorFields) {
+    for (const [index, [name]] of palette.entries()) field.add(new Option(name, index));
+  }
+  const targetField = get('target');
+  const winner = () => match.scores.findIndex(score => score >= match.target);
+  const hasPoints = () => match.scores.some(score => score > 0);
+  let scoreOnly = false;
+  let wakeLock;
+  let wakeRequestPending = false;
+
+  async function keepAwake() {
+    if (!navigator.wakeLock || wakeRequestPending || document.hidden || (wakeLock && !wakeLock.released)) return;
+    wakeRequestPending = true;
+    try {
+      wakeLock = await navigator.wakeLock.request('screen');
+    } catch {
+      // Android keeps its screen awake independently of browser permissions.
+    } finally {
+      wakeRequestPending = false;
+    }
+  }
+  document.addEventListener('visibilitychange', keepAwake);
+  document.addEventListener('pointerdown', keepAwake);
+  keepAwake();
+
+  function render() {
+    const winningPlayer = winner();
+    const status = get('status');
+    get('goal').textContent = 'Chạm ' + match.target + ' điểm để thắng';
+    status.textContent = winningPlayer < 0 ? 'Đang thi đấu' : match.names[winningPlayer] + ' thắng!';
+    status.style.color = winningPlayer < 0 ? '' : palette[match.colors[winningPlayer]][1];
+    get('reset').disabled = !hasPoints();
+    phone.classList.toggle('wide-score', match.scores.some(score => score >= 100));
+    cards.forEach((card, player) => {
+      const prompt = winningPlayer < 0 ? '' : winningPlayer === player ? 'Thắng ván' : 'Hết ván';
+      card.style.setProperty('--card', palette[match.colors[player]][1]);
+      card.querySelector('.name').textContent = match.names[player];
+      card.querySelector('.score').textContent = match.scores[player];
+      card.querySelector('.prompt').textContent = prompt;
+      card.querySelector('.prompt').hidden = !prompt;
+      card.setAttribute('aria-label', match.names[player] + ', ' + match.scores[player] + ' điểm. '
+        + (prompt || 'Chạm để cộng điểm'));
+      card.disabled = winningPlayer >= 0;
+      undo[player].disabled = match.scores[player] === 0;
+      undo[player].setAttribute('aria-label', 'Lùi điểm của ' + match.names[player]);
+    });
+  }
+
+  function save() {
+    try { localStorage.setItem(storageKey, JSON.stringify(match)); } catch {}
+    render();
+  }
+
+  function ask(title, message, action, accepted) {
+    get('confirm-title').textContent = title;
+    get('confirm-message').textContent = message;
+    get('accept').textContent = action;
+    confirmation.returnValue = 'cancel';
+    confirmation.addEventListener('close', () => {
+      if (confirmation.returnValue === 'accept') accepted();
+    }, { once: true });
+    confirmation.showModal();
+  }
+
+  cards.forEach((card, player) => card.addEventListener('click', () => {
+    if (winner() >= 0) return;
+    match.scores[player]++;
+    save();
+  }));
+  undo.forEach((button, player) => button.addEventListener('click', () => {
+    if (match.scores[player] === 0) return;
+    match.scores[player]--;
+    save();
+  }));
+  function showScoreOnly(enabled) {
+    scoreOnly = enabled;
+    phone.classList.toggle('score-only', enabled);
+    get('display').textContent = enabled ? 'Thoát' : 'Chỉ hiện điểm';
+    get('display').setAttribute('aria-pressed', String(enabled));
+  }
+  get('display').addEventListener('click', () => {
+    showScoreOnly(!scoreOnly);
+    if (scoreOnly) phone.requestFullscreen?.().catch(() => {});
+    else if (document.fullscreenElement === phone) document.exitFullscreen().catch(() => {});
+  });
+  document.addEventListener('fullscreenchange', () => {
+    if (!document.fullscreenElement) showScoreOnly(false);
+  });
+  get('settings').addEventListener('click', () => {
+    nameFields.forEach((field, player) => { field.value = match.names[player]; });
+    colorFields.forEach((field, player) => { field.value = match.colors[player]; });
+    targetField.value = match.target;
+    settings.showModal();
+  });
+  get('cancel-settings').addEventListener('click', () => settings.close());
+  get('settings-form').addEventListener('submit', event => {
+    event.preventDefault();
+    const nextTarget = targetField.valueAsNumber;
+    const changeTarget = nextTarget !== match.target;
+    const names = nameFields.map((field, player) => field.value.trim() || defaults[player]);
+    const apply = () => {
+      match.names = names;
+      match.colors = colorFields.map(field => Number(field.value));
+      match.target = nextTarget;
+      if (changeTarget) match.scores = [0, 0];
+      save();
+      settings.close();
+    };
+    if (changeTarget && hasPoints()) {
+      ask('Đổi điểm thắng?', 'Thay đổi này sẽ bắt đầu ván mới từ 0–0.', 'Đổi và bắt đầu', apply);
+    } else {
+      apply();
+    }
+  });
+  get('reset').addEventListener('click', () => {
+    const reset = () => { match.scores = [0, 0]; save(); };
+    if (winner() >= 0) reset();
+    else ask('Chơi ván mới?', 'Điểm của cả hai sẽ về 0.', 'Bắt đầu', reset);
+  });
+  render();
+</script>
+</body>
+</html>
