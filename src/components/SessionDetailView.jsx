@@ -17,10 +17,12 @@ import { SESSION_TEMPLATES } from '../data/templates';
 import {
   calculateSessionSplit,
   formatCompactVND,
+  formatNumberDots,
   formatVND,
   formatVietnamDateWithWeekday,
   getExpenseAmount,
   getVietnamDateISO,
+  parseNumberDots,
 } from '../utils/splitLogic';
 
 const AVATAR_COLORS = [
@@ -413,10 +415,12 @@ export default function SessionDetailView({
                         />
                         <div className="relative flex-1">
                           <input
-                            type="number"
+                            type="text"
                             inputMode="numeric"
-                            value={sub.amount}
-                            onChange={(e) => updateSubItem(exp, sub.id, { amount: e.target.value })}
+                            value={formatNumberDots(sub.amount)}
+                            onChange={(e) =>
+                              updateSubItem(exp, sub.id, { amount: parseNumberDots(e.target.value) })
+                            }
                             placeholder="0"
                             className="w-full bg-slate-900 border border-slate-700/80 focus:border-lime-400/70 rounded-lg pl-2.5 pr-6 py-1.5 text-xs font-bold text-white text-right outline-none"
                           />
@@ -468,11 +472,13 @@ export default function SessionDetailView({
                 <>
                   <div className="relative">
                     <input
-                      type="number"
+                      type="text"
                       inputMode="numeric"
-                      value={exp.amount}
-                      onChange={(e) => updateExpense(exp.id, { amount: e.target.value })}
-                      placeholder="Nhập số tiền (VD: 150000)"
+                      value={formatNumberDots(exp.amount)}
+                      onChange={(e) =>
+                        updateExpense(exp.id, { amount: parseNumberDots(e.target.value) })
+                      }
+                      placeholder="Nhập số tiền (VD: 150.000)"
                       className="w-full bg-slate-900/80 border border-slate-700/80 focus:border-lime-400/70 rounded-xl pl-3.5 pr-8 py-2.5 text-sm font-bold text-white outline-none"
                     />
                     <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400">

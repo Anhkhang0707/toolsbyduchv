@@ -7,7 +7,7 @@ import SettlementModal from './components/SettlementModal';
 import ContactsModal from './components/ContactsModal';
 import WerewolfApp from './components/werewolf/WerewolfApp';
 import { DEFAULT_CONTACTS, INITIAL_SESSIONS } from './data/templates';
-import { getVietnamDateISO } from './utils/splitLogic';
+import { formatVietnamDateWithWeekday, getVietnamDateISO } from './utils/splitLogic';
 
 const STORAGE_KEYS = {
   SESSIONS: 'chiabill_pro_sessions_v2',
@@ -62,14 +62,12 @@ export default function App() {
 
   const handleCreateFromTemplate = (template) => {
     const dateStr = getVietnamDateISO();
-    const [y, m, d] = dateStr.split('-').map(Number);
-    const dt = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
-    const weekday = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'][dt.getUTCDay()];
+    const fullDateLabel = formatVietnamDateWithWeekday(dateStr);
 
     const newSession = {
       id: `session-${Date.now()}`,
       templateId: template.id,
-      title: `${template.defaultTitle} (${weekday})`,
+      title: `${template.defaultTitle} - ${fullDateLabel}`,
       date: dateStr,
       isSettled: false,
       members: [],

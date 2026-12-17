@@ -42,6 +42,18 @@ export function formatVND(amount) {
   return num.toLocaleString('vi-VN') + 'đ';
 }
 
+export function formatNumberDots(value) {
+  if (value === null || value === undefined || value === '') return '';
+  const digits = String(value).replace(/\D/g, '');
+  if (!digits) return '';
+  return Number(digits).toLocaleString('vi-VN');
+}
+
+export function parseNumberDots(input) {
+  if (input === null || input === undefined) return '';
+  return String(input).replace(/\D/g, '');
+}
+
 export function formatCompactVND(amount) {
   const num = Math.round(Number(amount) || 0);
   if (num >= 1000000) {
