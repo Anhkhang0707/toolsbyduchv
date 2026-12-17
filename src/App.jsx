@@ -8,10 +8,12 @@ import ContactsModal from './components/ContactsModal';
 import WerewolfApp from './components/werewolf/WerewolfApp';
 import { DEFAULT_CONTACTS, INITIAL_SESSIONS } from './data/templates';
 import { formatVietnamDateWithWeekday, getVietnamDateISO } from './utils/splitLogic';
+import { normalizeMemberKey } from './utils/qrStorage';
 
 const STORAGE_KEYS = {
   SESSIONS: 'chiabill_pro_sessions_v2',
   CONTACTS: 'chiabill_pro_contacts_v1',
+  MEMBER_QRS: 'chiabill_pro_member_qrs_v1',
 };
 
 const ENTRY_APP = import.meta.env.VITE_ENTRY_APP || 'portal';
@@ -38,6 +40,15 @@ export default function App() {
     }
   });
 
+  const [memberQrs, setMemberQrs] = useState(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEYS.MEMBER_QRS);
+      return saved ? JSON.parse(saved) : {};
+    } catch {
+      return {};
+    }
+  });
+
   const [activeSessionId, setActiveSessionId] = useState(null);
   const [showSettlement, setShowSettlement] = useState(false);
   const [showContacts, setShowContacts] = useState(false);
@@ -57,6 +68,27 @@ export default function App() {
       // ignore storage quota errors
     }
   }, [contacts]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.MEMBER_QRS, JSON.stringify(memberQrs));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [memberQrs]);
+
+  const handleSaveMemberQr = (memberName, qrDataUrl) => {
+    const key = normalizeMemberKey(memberName);
+    if (!key) return;
+    setMemberQrs((prev) => {
+      if (!qrDataUrl) {
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      }
+      return { ...prev, [key]: qrDataUrl };
+    });
+  };
 
   const activeSession = sessions.find((s) => s.id === activeSessionId) || null;
 
@@ -173,6 +205,8 @@ export default function App() {
               <SessionDetailView
                 session={activeSession}
                 contacts={contacts}
+                memberQrs={memberQrs}
+                onSaveMemberQr={handleSaveMemberQr}
                 onBack={() => setActiveSessionId(null)}
                 onUpdateSession={handleUpdateSession}
                 onOpenSettlement={() => setShowSettlement(true)}
@@ -190,19 +224,16 @@ export default function App() {
             {showSettlement && activeSession && (
               <SettlementModal
                 session={activeSession}
+                memberQrs={memberQrs}
                 onClose={() => setShowSettlement(false)}
-                onToggleSettled={() =>
-                  handleUpdateSession({
-                    ...activeSession,
-                    isSettled: !activeSession.isSettled,
-                  })
-                }
               />
             )}
 
             {showContacts && (
               <ContactsModal
                 contacts={contacts}
+                memberQrs={memberQrs}
+                onSaveMemberQr={handleSaveMemberQr}
                 onUpdateContacts={setContacts}
                 onClose={() => setShowContacts(false)}
               />

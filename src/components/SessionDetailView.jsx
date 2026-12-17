@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   ArrowLeft,
   Plus,
@@ -12,6 +12,7 @@ import {
   Calendar,
   Eye,
   EyeOff,
+  QrCode,
 } from 'lucide-react';
 import { SESSION_TEMPLATES } from '../data/templates';
 import {
@@ -24,6 +25,7 @@ import {
   getVietnamDateISO,
   parseNumberDots,
 } from '../utils/splitLogic';
+import { compressQrImage, getMemberQr } from '../utils/qrStorage';
 
 const AVATAR_COLORS = [
   'bg-cyan-500/20 text-cyan-300 border-cyan-500/40',
@@ -37,6 +39,8 @@ const AVATAR_COLORS = [
 export default function SessionDetailView({
   session,
   contacts,
+  memberQrs,
+  onSaveMemberQr,
   onBack,
   onUpdateSession,
   onOpenSettlement,
@@ -50,6 +54,22 @@ export default function SessionDetailView({
   const [customExpTitle, setCustomExpTitle] = useState('');
   const [customExpShort, setCustomExpShort] = useState('');
   const [customExpType, setCustomExpType] = useState('single');
+  const [qrUploadTarget, setQrUploadTarget] = useState('');
+  const qrFileInputRef = useRef(null);
+
+  const handleMemberQrPick = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !qrUploadTarget || !onSaveMemberQr) return;
+    try {
+      const dataUrl = await compressQrImage(file);
+      onSaveMemberQr(qrUploadTarget, dataUrl);
+    } catch {
+      // ignore invalid image
+    } finally {
+      setQrUploadTarget('');
+    }
+  };
 
   const template =
     SESSION_TEMPLATES.find((t) => t.id === session.templateId) || SESSION_TEMPLATES[4];
@@ -589,10 +609,18 @@ export default function SessionDetailView({
         )}
 
         {/* Member Matrix Rows */}
+        <input
+          ref={qrFileInputRef}
+          type="file"
+          accept="image/*"
+          onChange={handleMemberQrPick}
+          className="hidden"
+        />
         <div className="space-y-2">
           {session.members.map((member, idx) => {
             const stat = splitResult.memberStats.find((s) => s.member.id === member.id);
             const colorClass = AVATAR_COLORS[idx % AVATAR_COLORS.length];
+            const hasQr = !!getMemberQr(memberQrs, member.name);
 
             return (
               <div
@@ -611,8 +639,23 @@ export default function SessionDetailView({
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span className="text-xs font-semibold text-slate-300">
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      onClick={() => {
+                        setQrUploadTarget(member.name);
+                        qrFileInputRef.current?.click();
+                      }}
+                      title={hasQr ? 'Đổi ảnh mã QR' : 'Thêm ảnh mã QR'}
+                      className={`px-2 py-1 rounded-lg text-[10px] font-bold flex items-center gap-1 border cursor-pointer transition ${
+                        hasQr
+                          ? 'bg-cyan-500/15 border-cyan-400/40 text-cyan-300'
+                          : 'bg-slate-800 border-slate-700 text-slate-400 hover:text-cyan-300'
+                      }`}
+                    >
+                      <QrCode className="w-3 h-3" />
+                      <span>{hasQr ? 'QR' : '+ QR'}</span>
+                    </button>
+                    <span className="text-xs font-semibold text-slate-300 ml-1">
                       {stat ? formatVND(stat.share) : '0đ'}
                     </span>
                     <button

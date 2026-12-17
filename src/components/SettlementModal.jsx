@@ -1,19 +1,35 @@
-import React, { useRef, useState } from 'react';
-import { X, Camera, Check, ArrowRight, Eye, EyeOff } from 'lucide-react';
+import React, { useMemo, useRef, useState } from 'react';
+import {
+  X,
+  Camera,
+  Check,
+  ArrowRight,
+  Eye,
+  EyeOff,
+  QrCode,
+  ArrowLeft,
+} from 'lucide-react';
 import { domToBlob } from 'modern-screenshot';
 import {
   calculateSessionSplit,
   formatVND,
   formatVietnamDateWithWeekday,
 } from '../utils/splitLogic';
+import { getMemberQr } from '../utils/qrStorage';
 
-export default function SettlementModal({ session, onClose }) {
+export default function SettlementModal({ session, memberQrs, onClose }) {
   const [captureStatus, setCaptureStatus] = useState(''); // '' | 'capturing' | 'copied' | 'saved'
   const [paidTransfers, setPaidTransfers] = useState({});
+  const [showTransfers, setShowTransfers] = useState(true);
   const [showDetails, setShowDetails] = useState(true);
+  const [qrScreenTarget, setQrScreenTarget] = useState(null); // null | toName string
   const captureRef = useRef(null);
+  const qrCaptureRef = useRef(null);
 
   const result = calculateSessionSplit(session);
+
+  const isBadminton =
+    session.templateId === 'badminton' || /cầu\s*lông/i.test(session.title || '');
 
   // Hiển thị Tên + (Thứ, ngày/tháng/năm), tránh lặp nếu title đã chứa ngày
   const dateLabel = session.date ? formatVietnamDateWithWeekday(session.date) : '';
@@ -21,12 +37,36 @@ export default function SettlementModal({ session, onClose }) {
   const headerDisplayTitle =
     hasDateInTitle || !dateLabel ? session.title : `${session.title} - ${dateLabel}`;
 
-  const handleCaptureImage = async () => {
-    if (!captureRef.current || captureStatus === 'capturing') return;
+  // Gom nhóm các giao dịch theo người nhận có mã QR đã lưu
+  const qrGroups = useMemo(() => {
+    const map = new Map();
+    result.transfers.forEach((t) => {
+      const qrUrl = getMemberQr(memberQrs, t.toName);
+      if (!qrUrl) return;
+      if (!map.has(t.toName)) {
+        map.set(t.toName, {
+          toName: t.toName,
+          qrUrl,
+          items: [],
+          totalAmount: 0,
+        });
+      }
+      const group = map.get(t.toName);
+      group.items.push(t);
+      group.totalAmount += t.amount;
+    });
+    return Array.from(map.values());
+  }, [result.transfers, memberQrs]);
+
+  const activeQrGroup =
+    qrGroups.find((g) => g.toName === qrScreenTarget) || qrGroups[0] || null;
+
+  const captureElementAsImage = async (targetEl, filePrefix) => {
+    if (!targetEl || captureStatus === 'capturing') return;
     setCaptureStatus('capturing');
 
     try {
-      const blob = await domToBlob(captureRef.current, {
+      const blob = await domToBlob(targetEl, {
         scale: 3,
         backgroundColor: '#0F172A',
         filter: (node) =>
@@ -38,22 +78,18 @@ export default function SettlementModal({ session, onClose }) {
         return;
       }
 
-      // Ưu tiên copy trực tiếp ảnh PNG vào Clipboard (dán thẳng vào Zalo)
       if (navigator.clipboard && typeof ClipboardItem !== 'undefined') {
         try {
-          await navigator.clipboard.write([
-            new ClipboardItem({ 'image/png': blob }),
-          ]);
+          await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
           setCaptureStatus('copied');
           setTimeout(() => setCaptureStatus(''), 2500);
           return;
         } catch {
-          // WebView APK hoặc trình duyệt chưa cấp quyền clipboard ảnh -> fallback tải/chia sẻ ảnh
+          // Fallback tải/chia sẻ ảnh nếu thiết bị không hỗ trợ ghi ảnh clipboard
         }
       }
 
-      // Fallback: Share sheet (trên điện thoại) hoặc tải file PNG sắc nét
-      const fileName = `chia-tien-${session.date || 'buoi-choi'}.png`;
+      const fileName = `${filePrefix}-${session.date || 'buoi-choi'}.png`;
       const file = new File([blob], fileName, { type: 'image/png' });
 
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
@@ -66,7 +102,7 @@ export default function SettlementModal({ session, onClose }) {
           setTimeout(() => setCaptureStatus(''), 2500);
           return;
         } catch {
-          // Người dùng hủy share -> chuyển sang tải file trực tiếp
+          // Bỏ qua nếu user hủy share
         }
       }
 
@@ -90,16 +126,171 @@ export default function SettlementModal({ session, onClose }) {
     setPaidTransfers((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
+  // --- MÀN HÌNH QUÉT MÃ QR KÈM SỐ TIỀN TỪNG NGƯỜI ---
+  if (qrScreenTarget && activeQrGroup) {
+    return (
+      <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-sm">
+        <div className="w-full max-w-[440px] max-h-[92vh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-[#0F172A] border border-slate-700/80 shadow-2xl overflow-hidden">
+          <div className="overflow-y-auto flex-1">
+            <div ref={qrCaptureRef} className="bg-[#0F172A]">
+              {/* Header */}
+              <div className="px-4 py-3.5 border-b border-slate-800 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <button
+                    data-capture-hide="true"
+                    onClick={() => setQrScreenTarget(null)}
+                    className="p-1.5 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer shrink-0"
+                  >
+                    <ArrowLeft className="w-4 h-4" />
+                  </button>
+                  <div className="min-w-0">
+                    <h2 className="font-extrabold text-sm text-white flex items-center gap-1.5 truncate">
+                      {isBadminton && <span>🏸</span>}
+                      <span className="truncate">Quét mã chuyển khoản</span>
+                    </h2>
+                    <p className="text-[11px] text-slate-400 truncate">{headerDisplayTitle}</p>
+                  </div>
+                </div>
+                <button
+                  data-capture-hide="true"
+                  onClick={onClose}
+                  className="p-1.5 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="p-4 space-y-4">
+                {/* Chọn nhanh người nhận nếu có nhiều người nhận có QR */}
+                {qrGroups.length > 1 && (
+                  <div data-capture-hide="true" className="flex gap-1.5 overflow-x-auto pb-1">
+                    {qrGroups.map((g) => (
+                      <button
+                        key={g.toName}
+                        onClick={() => setQrScreenTarget(g.toName)}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 border transition cursor-pointer ${
+                          activeQrGroup.toName === g.toName
+                            ? 'bg-cyan-400 text-slate-950 border-cyan-300'
+                            : 'bg-slate-800 text-slate-300 border-slate-700'
+                        }`}
+                      >
+                        CK cho {g.toName}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {/* Khung QR thu nhỏ cân đối + Danh sách số tiền từng người bên cạnh */}
+                <div className="rounded-2xl bg-gradient-to-br from-cyan-500/10 via-slate-800/80 to-slate-900 border border-cyan-400/35 p-3.5">
+                  <div className="flex items-center justify-between mb-3 pb-2 border-b border-slate-700/70">
+                    <div>
+                      <span className="text-[11px] text-slate-400">Người nhận</span>
+                      <div className="text-base font-extrabold text-cyan-300">
+                        {activeQrGroup.toName}
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <span className="text-[11px] text-slate-400">Tổng nhận</span>
+                      <div className="text-sm font-extrabold text-lime-400">
+                        {formatVND(activeQrGroup.totalAmount)}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-[136px_1fr] gap-3 items-center">
+                    {/* Ảnh QR thu nhỏ vừa màn hình điện thoại */}
+                    <div className="bg-white rounded-2xl p-1.5 shadow-lg border border-slate-200 flex items-center justify-center">
+                      <img
+                        src={activeQrGroup.qrUrl}
+                        alt={`Mã QR ${activeQrGroup.toName}`}
+                        className="w-32 h-32 object-contain rounded-xl"
+                      />
+                    </div>
+
+                    {/* Ghi chú số tiền từng người cần chuyển bên cạnh */}
+                    <div className="space-y-1.5 min-w-0">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                        Số tiền cần chuyển
+                      </div>
+                      {activeQrGroup.items.map((item, i) => (
+                        <div
+                          key={i}
+                          className="rounded-xl bg-slate-900/90 border border-slate-700/80 px-2.5 py-2 flex items-center justify-between gap-1.5"
+                        >
+                          <span className="text-xs font-bold text-white truncate">
+                            {item.fromName}
+                          </span>
+                          <span className="text-xs font-extrabold text-lime-400 shrink-0">
+                            {formatVND(item.amount)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Footer bản quyền */}
+                <div className="pt-1 border-t border-slate-800/80 text-center">
+                  <p className="text-[11px] font-medium text-slate-500 tracking-wide">
+                    Designed &amp; Developed by{' '}
+                    <span className="text-slate-300 font-semibold">Duchv</span>
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="p-4 border-t border-slate-800 bg-[#090D16] flex gap-2">
+            <button
+              onClick={() => setQrScreenTarget(null)}
+              className="px-4 py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs cursor-pointer"
+            >
+              Quay lại
+            </button>
+            <button
+              onClick={() => captureElementAsImage(qrCaptureRef.current, 'qr-chuyen-khoan')}
+              disabled={captureStatus === 'capturing'}
+              className="flex-1 py-3 rounded-2xl bg-cyan-400 hover:bg-cyan-300 disabled:opacity-70 text-slate-950 font-extrabold text-sm flex items-center justify-center gap-2 transition cursor-pointer"
+            >
+              {captureStatus === 'copied' ? (
+                <>
+                  <Check className="w-4 h-4 stroke-[2.5]" />
+                  <span>Đã copy ảnh QR!</span>
+                </>
+              ) : captureStatus === 'saved' ? (
+                <>
+                  <Check className="w-4 h-4 stroke-[2.5]" />
+                  <span>Đã xuất ảnh QR!</span>
+                </>
+              ) : (
+                <>
+                  <Camera className="w-4 h-4 stroke-[2.5]" />
+                  <span>Copy ảnh</span>
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // --- MÀN HÌNH KẾT QUẢ CHIA TIỀN CHÍNH ---
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm">
       <div className="w-full max-w-[440px] max-h-[90vh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-[#0F172A] border border-slate-700/80 shadow-2xl overflow-hidden">
-        {/* Scrollable Content + Header + Footer inside captureRef để ảnh chụp đầy đủ & sắc nét */}
+        {/* Scrollable Content + Header + Footer inside captureRef */}
         <div className="overflow-y-auto flex-1">
           <div ref={captureRef} className="bg-[#0F172A]">
-            {/* Header: Chỉ hiện Tên + Thứ, ngày tháng năm */}
+            {/* Header: Chỉ hiện Tên (+ icon cầu lông nếu là Cầu lông) và Thời gian */}
             <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between gap-3">
-              <h2 className="font-extrabold text-sm sm:text-base text-white leading-snug">
-                {headerDisplayTitle}
+              <h2 className="font-extrabold text-sm sm:text-base text-white leading-snug flex items-center gap-2">
+                {isBadminton && (
+                  <span className="text-lg shrink-0" aria-hidden="true">
+                    🏸
+                  </span>
+                )}
+                <span>{headerDisplayTitle}</span>
               </h2>
               <button
                 data-capture-hide="true"
@@ -112,74 +303,129 @@ export default function SettlementModal({ session, onClose }) {
 
             <div className="p-5 space-y-5">
               {/* Summary Banner */}
-              <div className="rounded-2xl bg-gradient-to-br from-lime-400/20 via-slate-800 to-slate-900 border border-lime-400/30 p-4">
-                <div className="text-xs text-slate-300">Tổng chi phí</div>
-                <div className="text-2xl font-extrabold text-lime-400 mt-0.5">
-                  {formatVND(result.totalSpent)}
-                </div>
-              </div>
-
-              {/* Optimal Transfers */}
-              <div>
-                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2.5">
-                  Cần chuyển khoản
-                </h3>
-
-                {result.transfers.length === 0 ? (
-                  <div className="rounded-2xl bg-slate-800/60 border border-slate-700/70 p-4 text-center text-sm text-slate-300">
-                    Mọi người đã sòng phẳng, không cần chuyển thêm!
+              <div className="rounded-2xl bg-gradient-to-br from-lime-400/20 via-slate-800 to-slate-900 border border-lime-400/30 p-4 flex items-center justify-between gap-3">
+                <div>
+                  <div className="text-xs text-slate-300">Tổng chi phí</div>
+                  <div className="text-2xl font-extrabold text-lime-400 mt-0.5">
+                    {formatVND(result.totalSpent)}
                   </div>
-                ) : (
-                  <div className="space-y-2">
-                    {result.transfers.map((t, idx) => {
-                      const key = `${t.fromId}-${t.toId}`;
-                      const isPaid = !!paidTransfers[key];
-                      return (
-                        <div
-                          key={idx}
-                          onClick={() => togglePaid(key)}
-                          className={`rounded-2xl border p-3.5 flex items-center justify-between gap-2 cursor-pointer transition ${
-                            isPaid
-                              ? 'bg-emerald-500/10 border-emerald-500/30 opacity-70'
-                              : 'bg-[#1E293B] border-slate-700 hover:border-lime-400/40'
-                          }`}
-                        >
-                          <div className="flex items-center gap-2 min-w-0">
-                            <span className="font-bold text-sm text-white truncate">
-                              {t.fromName}
-                            </span>
-                            <ArrowRight className="w-4 h-4 text-lime-400 shrink-0" />
-                            <span className="font-bold text-sm text-cyan-300 truncate">
-                              {t.toName}
-                            </span>
-                          </div>
-
-                          <div className="flex items-center gap-2.5 shrink-0">
-                            <span
-                              className={`font-extrabold text-sm ${
-                                isPaid ? 'line-through text-slate-400' : 'text-lime-400'
-                              }`}
-                            >
-                              {formatVND(t.amount)}
-                            </span>
-                            <div
-                              className={`w-5 h-5 rounded-full border flex items-center justify-center ${
-                                isPaid
-                                  ? 'bg-emerald-500 border-emerald-400 text-slate-950'
-                                  : 'border-slate-600'
-                              }`}
-                            >
-                              {isPaid && <Check className="w-3 h-3 stroke-[3]" />}
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })}
+                </div>
+                {isBadminton && (
+                  <div className="w-11 h-11 rounded-2xl bg-lime-400/15 border border-lime-400/35 flex items-center justify-center text-2xl shrink-0">
+                    🏸
                   </div>
                 )}
               </div>
 
-              {/* Per Member Breakdown với nút Ẩn/Hiện */}
+              {/* Optimal Transfers với nút Ẩn / Hiện */}
+              <div>
+                <div className="flex items-center justify-between mb-2.5">
+                  {showTransfers ? (
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                      Cần chuyển khoản
+                    </h3>
+                  ) : (
+                    <span
+                      data-capture-hide="true"
+                      className="text-xs font-bold uppercase tracking-wider text-slate-500"
+                    >
+                      Cần chuyển khoản (đang ẩn)
+                    </span>
+                  )}
+
+                  <button
+                    data-capture-hide="true"
+                    onClick={() => setShowTransfers((v) => !v)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-semibold text-slate-300 cursor-pointer transition"
+                  >
+                    {showTransfers ? (
+                      <>
+                        <EyeOff className="w-3 h-3" />
+                        <span>Ẩn</span>
+                      </>
+                    ) : (
+                      <>
+                        <Eye className="w-3 h-3 text-lime-400" />
+                        <span>Hiện</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                {showTransfers && (
+                  <>
+                    {result.transfers.length === 0 ? (
+                      <div className="rounded-2xl bg-slate-800/60 border border-slate-700/70 p-4 text-center text-sm text-slate-300">
+                        Mọi người đã sòng phẳng, không cần chuyển thêm!
+                      </div>
+                    ) : (
+                      <div className="space-y-2">
+                        {result.transfers.map((t, idx) => {
+                          const key = `${t.fromId}-${t.toId}`;
+                          const isPaid = !!paidTransfers[key];
+                          const hasQr = !!getMemberQr(memberQrs, t.toName);
+                          return (
+                            <div
+                              key={idx}
+                              onClick={() => togglePaid(key)}
+                              className={`rounded-2xl border p-3.5 flex items-center justify-between gap-2 cursor-pointer transition ${
+                                isPaid
+                                  ? 'bg-emerald-500/10 border-emerald-500/30 opacity-70'
+                                  : 'bg-[#1E293B] border-slate-700 hover:border-lime-400/40'
+                              }`}
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span className="font-bold text-sm text-white truncate">
+                                  {t.fromName}
+                                </span>
+                                <ArrowRight className="w-4 h-4 text-lime-400 shrink-0" />
+                                <span className="font-bold text-sm text-cyan-300 truncate">
+                                  {t.toName}
+                                </span>
+                              </div>
+
+                              <div className="flex items-center gap-2 shrink-0">
+                                {hasQr && (
+                                  <button
+                                    data-capture-hide="true"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setQrScreenTarget(t.toName);
+                                    }}
+                                    title={`Quét mã QR của ${t.toName}`}
+                                    className="px-2 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/30 border border-cyan-400/40 text-[10px] font-extrabold text-cyan-300 flex items-center gap-1 cursor-pointer"
+                                  >
+                                    <QrCode className="w-3 h-3" />
+                                    <span>QR</span>
+                                  </button>
+                                )}
+                                <span
+                                  className={`font-extrabold text-sm ${
+                                    isPaid ? 'line-through text-slate-400' : 'text-lime-400'
+                                  }`}
+                                >
+                                  {formatVND(t.amount)}
+                                </span>
+                                <div
+                                  className={`w-5 h-5 rounded-full border flex items-center justify-center ${
+                                    isPaid
+                                      ? 'bg-emerald-500 border-emerald-400 text-slate-950'
+                                      : 'border-slate-600'
+                                  }`}
+                                >
+                                  {isPaid && <Check className="w-3 h-3 stroke-[3]" />}
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+
+              {/* Per Member Breakdown với nút Ẩn / Hiện */}
               <div>
                 <div className="flex items-center justify-between mb-2.5">
                   {showDetails ? (
@@ -187,7 +433,10 @@ export default function SettlementModal({ session, onClose }) {
                       Chi tiết
                     </h3>
                   ) : (
-                    <span data-capture-hide="true" className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                    <span
+                      data-capture-hide="true"
+                      className="text-xs font-bold uppercase tracking-wider text-slate-500"
+                    >
                       Chi tiết (đang ẩn)
                     </span>
                   )}
@@ -200,12 +449,12 @@ export default function SettlementModal({ session, onClose }) {
                     {showDetails ? (
                       <>
                         <EyeOff className="w-3 h-3" />
-                        <span>Ẩn chi tiết</span>
+                        <span>Ẩn</span>
                       </>
                     ) : (
                       <>
                         <Eye className="w-3 h-3 text-lime-400" />
-                        <span>Hiện chi tiết</span>
+                        <span>Hiện</span>
                       </>
                     )}
                   </button>
@@ -269,32 +518,42 @@ export default function SettlementModal({ session, onClose }) {
           </div>
         </div>
 
-        {/* Footer Actions: Chụp & Copy ảnh rõ nét gửi Zalo */}
-        <div className="p-4 border-t border-slate-800 bg-[#090D16]">
+        {/* Footer Actions: Quét QR (nếu có) + Copy ảnh */}
+        <div className="p-4 border-t border-slate-800 bg-[#090D16] flex gap-2">
+          {qrGroups.length > 0 && (
+            <button
+              onClick={() => setQrScreenTarget(qrGroups[0].toName)}
+              className="px-4 py-3.5 rounded-2xl bg-cyan-400/15 hover:bg-cyan-400/25 border border-cyan-400/45 text-cyan-300 font-extrabold text-sm flex items-center justify-center gap-1.5 transition active:scale-[0.98] cursor-pointer shrink-0"
+            >
+              <QrCode className="w-4 h-4 stroke-[2.5]" />
+              <span>Quét QR</span>
+            </button>
+          )}
+
           <button
-            onClick={handleCaptureImage}
+            onClick={() => captureElementAsImage(captureRef.current, 'chia-tien')}
             disabled={captureStatus === 'capturing'}
-            className="w-full py-3.5 rounded-2xl bg-lime-400 hover:bg-lime-300 disabled:opacity-70 text-slate-950 font-extrabold text-sm flex items-center justify-center gap-2 transition active:scale-[0.98] cursor-pointer"
+            className="flex-1 py-3.5 rounded-2xl bg-lime-400 hover:bg-lime-300 disabled:opacity-70 text-slate-950 font-extrabold text-sm flex items-center justify-center gap-2 transition active:scale-[0.98] cursor-pointer"
           >
             {captureStatus === 'copied' ? (
               <>
                 <Check className="w-4 h-4 stroke-[2.5]" />
-                <span>Đã copy ảnh! Dán vào Zalo ngay</span>
+                <span>Đã copy ảnh!</span>
               </>
             ) : captureStatus === 'saved' ? (
               <>
                 <Check className="w-4 h-4 stroke-[2.5]" />
-                <span>Đã xuất ảnh gửi Zalo!</span>
+                <span>Đã xuất ảnh!</span>
               </>
             ) : captureStatus === 'capturing' ? (
               <>
                 <Camera className="w-4 h-4 stroke-[2.5] animate-pulse" />
-                <span>Đang tạo ảnh rõ nét...</span>
+                <span>Đang tạo ảnh...</span>
               </>
             ) : (
               <>
                 <Camera className="w-4 h-4 stroke-[2.5]" />
-                <span>Copy ảnh gửi Zalo</span>
+                <span>Copy ảnh</span>
               </>
             )}
           </button>
