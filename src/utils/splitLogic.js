@@ -162,13 +162,13 @@ export function calculateSessionSplit(session) {
 
 export function generateZaloSummary(session, result) {
   const lines = [];
-  lines.push(`📋 CHỐT SỔ: ${session.title.toUpperCase()}`);
+  lines.push(`CHỐT SỔ: ${session.title.toUpperCase()}`);
   if (session.date) {
-    lines.push(`📅 Ngày: ${formatVietnamDateWithWeekday(session.date)}`);
+    lines.push(`Ngày: ${formatVietnamDateWithWeekday(session.date)}`);
   }
-  lines.push(`💰 Tổng chi: ${formatVND(result.totalSpent)} (${session.members.length} thành viên)`);
+  lines.push(`Tổng chi: ${formatVND(result.totalSpent)} (${session.members.length} thành viên)`);
   lines.push('');
-  lines.push('📌 Chi tiết khoản chi:');
+  lines.push('Chi tiết khoản chi:');
 
   session.expenses.forEach((exp) => {
     const amt = getExpenseAmount(exp);
@@ -183,23 +183,23 @@ export function generateZaloSummary(session, result) {
         })
         .join('; ');
       lines.push(
-        `• ${exp.icon || '•'} ${exp.title}: ${formatVND(amt)} [${subDetails}] (${exp.participantIds.length} người)`
+        `- ${exp.title}: ${formatVND(amt)} [${subDetails}] (${exp.participantIds.length} người)`
       );
     } else {
       const payer = session.members.find((m) => m.id === exp.payerId)?.name || 'Chưa chọn';
       lines.push(
-        `• ${exp.icon || '•'} ${exp.title}: ${formatVND(amt)} (${payer} ứng, ${exp.participantIds.length} người)`
+        `- ${exp.title}: ${formatVND(amt)} (${payer} ứng, ${exp.participantIds.length} người)`
       );
     }
   });
 
   lines.push('');
   if (result.transfers.length === 0) {
-    lines.push('✅ Mọi người đã sòng phẳng, không ai phải chuyển thêm!');
+    lines.push('Mọi người đã sòng phẳng, không ai phải chuyển thêm!');
   } else {
-    lines.push('💸 CẦN CHUYỂN KHOẢN:');
+    lines.push('CẦN CHUYỂN KHOẢN:');
     result.transfers.forEach((t) => {
-      lines.push(`👉 ${t.fromName} ➔ ${t.toName}: ${formatVND(t.amount)}`);
+      lines.push(`- ${t.fromName} -> ${t.toName}: ${formatVND(t.amount)}`);
     });
   }
 

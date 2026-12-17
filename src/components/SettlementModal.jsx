@@ -1,8 +1,13 @@
 import React, { useState } from 'react';
-import { X, Copy, Check, ArrowRight, CheckCircle2, Sparkles } from 'lucide-react';
-import { calculateSessionSplit, formatVND, generateZaloSummary } from '../utils/splitLogic';
+import { X, Copy, Check, ArrowRight, Sparkles } from 'lucide-react';
+import {
+  calculateSessionSplit,
+  formatVND,
+  formatVietnamDateWithWeekday,
+  generateZaloSummary,
+} from '../utils/splitLogic';
 
-export default function SettlementModal({ session, onClose, onToggleSettled }) {
+export default function SettlementModal({ session, onClose }) {
   const [copied, setCopied] = useState(false);
   const [paidTransfers, setPaidTransfers] = useState({});
 
@@ -29,7 +34,10 @@ export default function SettlementModal({ session, onClose, onToggleSettled }) {
               <Sparkles className="w-4 h-4 text-lime-400" />
               Kết quả chia tiền
             </h2>
-            <p className="text-xs text-slate-400">{session.title}</p>
+            <p className="text-xs text-slate-400">
+              {session.title}
+              {session.date ? ` - ${formatVietnamDateWithWeekday(session.date)}` : ''}
+            </p>
           </div>
           <button
             onClick={onClose}
@@ -42,30 +50,17 @@ export default function SettlementModal({ session, onClose, onToggleSettled }) {
         {/* Scrollable Content */}
         <div className="p-5 overflow-y-auto space-y-5 flex-1">
           {/* Summary Banner */}
-          <div className="rounded-2xl bg-gradient-to-br from-lime-400/20 via-slate-800 to-slate-900 border border-lime-400/30 p-4 flex items-center justify-between">
-            <div>
-              <div className="text-xs text-slate-300">Tổng chi phí buổi chơi</div>
-              <div className="text-2xl font-extrabold text-lime-400 mt-0.5">
-                {formatVND(result.totalSpent)}
-              </div>
+          <div className="rounded-2xl bg-gradient-to-br from-lime-400/20 via-slate-800 to-slate-900 border border-lime-400/30 p-4">
+            <div className="text-xs text-slate-300">Tổng chi phí buổi chơi</div>
+            <div className="text-2xl font-extrabold text-lime-400 mt-0.5">
+              {formatVND(result.totalSpent)}
             </div>
-            <button
-              onClick={onToggleSettled}
-              className={`px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 border transition cursor-pointer ${
-                session.isSettled
-                  ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-300'
-                  : 'bg-slate-800 border-slate-600 text-slate-300 hover:border-lime-400/50'
-              }`}
-            >
-              <CheckCircle2 className="w-4 h-4" />
-              {session.isSettled ? 'Đã chốt sổ' : 'Đánh dấu đã chốt'}
-            </button>
           </div>
 
           {/* Optimal Transfers */}
           <div>
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2.5">
-              Cần chuyển khoản ({result.transfers.length} giao dịch tối ưu)
+              Cần chuyển khoản
             </h3>
 
             {result.transfers.length === 0 ? (
@@ -178,12 +173,12 @@ export default function SettlementModal({ session, onClose, onToggleSettled }) {
             {copied ? (
               <>
                 <Check className="w-4 h-4 stroke-[2.5]" />
-                <span>Đã copy tin nhắn gửi Zalo!</span>
+                <span>Đã copy!</span>
               </>
             ) : (
               <>
                 <Copy className="w-4 h-4 stroke-[2.5]" />
-                <span>Copy bảng chốt sổ gửi Zalo</span>
+                <span>Copy</span>
               </>
             )}
           </button>
