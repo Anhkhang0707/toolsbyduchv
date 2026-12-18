@@ -3,7 +3,7 @@ import { getVietnamDateISO } from '../utils/splitLogic';
 export const SESSION_TEMPLATES = [
   {
     id: 'badminton',
-    name: 'Chơi Cầu lông',
+    name: 'Cầu lông',
     emoji: '🏸',
     description: 'Tiền sân (nhiều sân), tiền nước & tăng 2 đi ăn',
     accent: 'lime',
@@ -44,7 +44,7 @@ export const SESSION_TEMPLATES = [
   },
   {
     id: 'football',
-    name: 'Đá bóng / Thể thao',
+    name: 'Đá bóng',
     emoji: '⚽',
     description: 'Tiền sân, nước uống, trọng tài, nhậu sau trận',
     accent: 'emerald',
@@ -82,7 +82,7 @@ export const SESSION_TEMPLATES = [
   },
   {
     id: 'food',
-    name: 'Ăn uống / Tăng 1-2',
+    name: 'Ăn uống',
     emoji: '🍲',
     description: 'Lẩu nướng, karaoke, trà sữa theo từng tăng',
     accent: 'amber',
@@ -108,7 +108,7 @@ export const SESSION_TEMPLATES = [
   },
   {
     id: 'travel',
-    name: 'Du lịch / Dã ngoại',
+    name: 'Du lịch',
     emoji: '✈️',
     description: 'Xe cộ, khách sạn, ăn uống, vé tham quan',
     accent: 'cyan',
@@ -146,7 +146,7 @@ export const SESSION_TEMPLATES = [
   },
   {
     id: 'custom',
-    name: 'Tùy chỉnh tự do',
+    name: 'Tùy chỉnh',
     emoji: '✨',
     description: 'Tự tạo các khoản chi và chia theo ý muốn',
     accent: 'violet',

@@ -49,7 +49,9 @@ export default function App() {
     }
   });
 
-  const [activeSessionId, setActiveSessionId] = useState(null);
+  const [draftSession, setDraftSession] = useState(null);
+  const [originalSnapshot, setOriginalSnapshot] = useState('');
+  const [showSavePrompt, setShowSavePrompt] = useState(false);
   const [showSettlement, setShowSettlement] = useState(false);
   const [showContacts, setShowContacts] = useState(false);
 
@@ -90,7 +92,7 @@ export default function App() {
     });
   };
 
-  const activeSession = sessions.find((s) => s.id === activeSessionId) || null;
+  const activeSession = draftSession;
 
   const handleCreateFromTemplate = (template) => {
     const dateStr = getVietnamDateISO();
@@ -106,18 +108,53 @@ export default function App() {
       expenses: template.createDefaultExpenses([]),
     };
 
-    setSessions((prev) => [newSession, ...prev]);
-    setActiveSessionId(newSession.id);
+    setOriginalSnapshot('');
+    setDraftSession(newSession);
+  };
+
+  const handleSelectSession = (id) => {
+    const found = sessions.find((s) => s.id === id);
+    if (!found) return;
+    setOriginalSnapshot(JSON.stringify(found));
+    setDraftSession(JSON.parse(JSON.stringify(found)));
   };
 
   const handleUpdateSession = (updated) => {
-    setSessions((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+    setDraftSession(updated);
+  };
+
+  const handleRequestBack = () => {
+    if (!draftSession) return;
+    const isExisting = sessions.some((s) => s.id === draftSession.id);
+    if (isExisting && JSON.stringify(draftSession) === originalSnapshot) {
+      setDraftSession(null);
+      return;
+    }
+    setShowSavePrompt(true);
+  };
+
+  const handleConfirmSaveDraft = () => {
+    if (!draftSession) return;
+    setSessions((prev) => {
+      const exists = prev.some((s) => s.id === draftSession.id);
+      if (exists) {
+        return prev.map((s) => (s.id === draftSession.id ? draftSession : s));
+      }
+      return [draftSession, ...prev];
+    });
+    setShowSavePrompt(false);
+    setDraftSession(null);
+  };
+
+  const handleDiscardDraft = () => {
+    setShowSavePrompt(false);
+    setDraftSession(null);
   };
 
   const handleDeleteSession = (id) => {
     setSessions((prev) => prev.filter((s) => s.id !== id));
-    if (activeSessionId === id) {
-      setActiveSessionId(null);
+    if (draftSession?.id === id) {
+      setDraftSession(null);
     }
   };
 
@@ -172,7 +209,7 @@ export default function App() {
             isStudioMode={IS_STUDIO_MODE}
             onOpenApp={(appId) => {
               setCurrentApp(appId);
-              if (appId === 'chiabill') setActiveSessionId(null);
+              if (appId === 'chiabill') setDraftSession(null);
             }}
           />
         )}
@@ -207,18 +244,51 @@ export default function App() {
                 contacts={contacts}
                 memberQrs={memberQrs}
                 onSaveMemberQr={handleSaveMemberQr}
-                onBack={() => setActiveSessionId(null)}
+                onBack={handleRequestBack}
                 onUpdateSession={handleUpdateSession}
                 onOpenSettlement={() => setShowSettlement(true)}
               />
             ) : (
               <HomeView
                 sessions={sessions}
-                onSelectSession={(id) => setActiveSessionId(id)}
+                onSelectSession={handleSelectSession}
                 onCreateFromTemplate={handleCreateFromTemplate}
                 onDeleteSession={handleDeleteSession}
                 onOpenContacts={() => setShowContacts(true)}
               />
+            )}
+
+            {showSavePrompt && activeSession && (
+              <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+                <div className="w-full max-w-[360px] rounded-3xl bg-[#1E293B] border border-slate-700 p-5 space-y-4 shadow-2xl">
+                  <div>
+                    <h3 className="font-extrabold text-base text-white">
+                      {sessions.some((s) => s.id === activeSession.id)
+                        ? 'Lưu thay đổi?'
+                        : 'Lưu nháp buổi này?'}
+                    </h3>
+                    <p className="text-xs text-slate-300 mt-1.5 leading-relaxed">
+                      Bạn có muốn lưu lại thông tin thành viên và chi phí của{' '}
+                      <span className="text-white font-semibold">{activeSession.title}</span> để
+                      xem hoặc chỉnh tiếp sau không?
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <button
+                      onClick={handleDiscardDraft}
+                      className="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-bold text-xs cursor-pointer transition"
+                    >
+                      Không lưu
+                    </button>
+                    <button
+                      onClick={handleConfirmSaveDraft}
+                      className="py-2.5 px-3 rounded-xl bg-lime-400 hover:bg-lime-300 text-slate-950 font-extrabold text-xs cursor-pointer transition"
+                    >
+                      Lưu nháp
+                    </button>
+                  </div>
+                </div>
+              </div>
             )}
 
             {showSettlement && activeSession && (
@@ -260,7 +330,7 @@ export default function App() {
                   key={tab.id}
                   onClick={() => {
                     setCurrentApp(tab.id);
-                    if (tab.id === 'chiabill') setActiveSessionId(null);
+                    if (tab.id === 'chiabill') setDraftSession(null);
                   }}
                   className={`flex flex-col items-center justify-center py-1.5 px-1 rounded-2xl transition-all duration-200 cursor-pointer ${
                     active

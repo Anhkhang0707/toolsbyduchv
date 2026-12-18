@@ -1,5 +1,5 @@
 import React from 'react';
-import { Plus, Users, Trash2, CheckCircle2, Clock, ChevronRight } from 'lucide-react';
+import { Plus, Users, Trash2, ChevronRight } from 'lucide-react';
 import { SESSION_TEMPLATES } from '../data/templates';
 import {
   calculateSessionSplit,
@@ -75,9 +75,6 @@ export default function HomeView({
                       </span>
                     )}
                   </div>
-                  <p className="text-[11px] text-slate-400 mt-0.5 line-clamp-2 leading-relaxed">
-                    {tpl.description}
-                  </p>
                 </div>
               </button>
             );
@@ -117,15 +114,6 @@ export default function HomeView({
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
                           <h3 className="font-bold text-sm text-white truncate">{session.title}</h3>
-                          {session.isSettled ? (
-                            <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 shrink-0">
-                              <CheckCircle2 className="w-2.5 h-2.5" /> Đã chốt
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 shrink-0">
-                              <Clock className="w-2.5 h-2.5" /> Bản nháp
-                            </span>
-                          )}
                         </div>
                         <div className="text-xs text-slate-400 mt-0.5 flex items-center gap-1.5 flex-wrap">
                           <span>{session.members.length} người</span>

@@ -67,7 +67,7 @@ export default function SettlementModal({ session, memberQrs, onClose }) {
 
     try {
       const rect = targetEl.getBoundingClientRect();
-      const targetWidth = Math.max(390, Math.round(rect.width) || 400);
+      const targetWidth = Math.max(410, Math.round(rect.width) || 410);
       const targetHeight = Math.ceil(targetEl.scrollHeight);
 
       const blob = await domToBlob(targetEl, {
@@ -299,11 +299,11 @@ export default function SettlementModal({ session, memberQrs, onClose }) {
         {/* Scrollable Content + Header + Footer inside captureRef */}
         <div className="overflow-y-auto flex-1">
           <div ref={captureRef} className="bg-[#0F172A]">
-            {/* Header: Chỉ hiện Tên (+ icon cầu lông nếu là Cầu lông) và Thời gian */}
-            <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between gap-3">
-              <h2 className="font-extrabold text-sm sm:text-base text-white leading-snug flex items-center gap-2">
+            {/* Header: Chỉ hiện Tên (+ icon cầu lông nếu là Cầu lông) và Thời gian trên 1 dòng */}
+            <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between gap-2">
+              <h2 className="font-extrabold text-[13px] sm:text-sm text-white leading-snug flex items-center gap-1.5 whitespace-nowrap">
                 {isBadminton && (
-                  <span className="text-lg shrink-0" aria-hidden="true">
+                  <span className="text-base shrink-0" aria-hidden="true">
                     🏸
                   </span>
                 )}
@@ -385,23 +385,23 @@ export default function SettlementModal({ session, memberQrs, onClose }) {
                             <div
                               key={idx}
                               onClick={() => togglePaid(key)}
-                              className={`rounded-2xl border p-3.5 flex items-center justify-between gap-2 cursor-pointer transition ${
+                              className={`w-full rounded-2xl border p-3.5 grid grid-cols-[1fr_auto] items-center gap-3 cursor-pointer transition ${
                                 isPaid
                                   ? 'bg-emerald-500/10 border-emerald-500/30 opacity-70'
                                   : 'bg-[#1E293B] border-slate-700 hover:border-lime-400/40'
                               }`}
                             >
-                              <div className="flex items-center gap-2 min-w-0 flex-1">
-                                <span className="font-bold text-sm text-white whitespace-nowrap truncate">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="font-bold text-sm text-white whitespace-nowrap">
                                   {t.fromName}
                                 </span>
                                 <ArrowRight className="w-4 h-4 text-lime-400 shrink-0" />
-                                <span className="font-bold text-sm text-cyan-300 whitespace-nowrap truncate">
+                                <span className="font-bold text-sm text-cyan-300 whitespace-nowrap">
                                   {t.toName}
                                 </span>
                               </div>
 
-                              <div className="flex items-center gap-2 shrink-0">
+                              <div className="flex items-center justify-end gap-2.5 shrink-0">
                                 {hasQr && (
                                   <button
                                     data-capture-hide="true"
@@ -485,7 +485,7 @@ export default function SettlementModal({ session, memberQrs, onClose }) {
                         className="rounded-2xl bg-slate-800/50 border border-slate-700/60 p-3 space-y-1.5"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-bold text-sm text-white whitespace-nowrap truncate min-w-0">
+                          <span className="font-bold text-sm text-white whitespace-nowrap">
                             {stat.member.name}
                           </span>
                           <span
