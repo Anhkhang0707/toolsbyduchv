@@ -1,12 +1,10 @@
-import React, { useEffect, useState } from 'react';
-import { Plus, Users, Trash2, CheckCircle2, Clock, ChevronRight, Sparkles, Calendar } from 'lucide-react';
+import React from 'react';
+import { Plus, Users, Trash2, CheckCircle2, Clock, ChevronRight } from 'lucide-react';
 import { SESSION_TEMPLATES } from '../data/templates';
 import {
   calculateSessionSplit,
   formatVND,
   formatVietnamDateWithWeekday,
-  getVietnamDateISO,
-  getVietnamTimeStr,
 } from '../utils/splitLogic';
 
 export default function HomeView({
@@ -16,21 +14,6 @@ export default function HomeView({
   onDeleteSession,
   onOpenContacts,
 }) {
-  const [vnNow, setVnNow] = useState(() => ({
-    dateLabel: formatVietnamDateWithWeekday(getVietnamDateISO()),
-    timeLabel: getVietnamTimeStr(),
-  }));
-
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setVnNow({
-        dateLabel: formatVietnamDateWithWeekday(getVietnamDateISO()),
-        timeLabel: getVietnamTimeStr(),
-      });
-    }, 30000);
-    return () => clearInterval(timer);
-  }, []);
-
   return (
     <div className="flex flex-col min-h-full pb-8">
       {/* Top Header */}
@@ -56,26 +39,8 @@ export default function HomeView({
         </button>
       </header>
 
-      {/* Vietnam Time Banner */}
-      <div className="px-5 pb-3">
-        <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-800/70 border border-slate-700/70 text-xs text-slate-300">
-          <Calendar className="w-3.5 h-3.5 text-lime-400" />
-          <span className="font-semibold text-white">{vnNow.dateLabel}</span>
-          <span className="text-slate-500">•</span>
-          <span className="font-bold text-cyan-400">{vnNow.timeLabel}</span>
-          <span className="text-[10px] text-slate-500">(VN)</span>
-        </div>
-      </div>
-
       {/* Quick Start Templates */}
-      <section className="px-5 mt-1">
-        <div className="flex items-center justify-between mb-3">
-          <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-            <Sparkles className="w-3.5 h-3.5 text-lime-400" />
-            Tạo buổi mới theo mẫu
-          </h2>
-        </div>
-
+      <section className="px-5 mt-2">
         <div className="grid grid-cols-2 gap-2.5">
           {SESSION_TEMPLATES.map((tpl, idx) => {
             const isBadminton = tpl.id === 'badminton';

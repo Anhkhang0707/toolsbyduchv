@@ -66,9 +66,24 @@ export default function SettlementModal({ session, memberQrs, onClose }) {
     setCaptureStatus('capturing');
 
     try {
+      const rect = targetEl.getBoundingClientRect();
+      const targetWidth = Math.round(rect.width) || 400;
+      const targetHeight = Math.ceil(targetEl.scrollHeight);
+
       const blob = await domToBlob(targetEl, {
-        scale: 3,
+        width: targetWidth,
+        height: targetHeight,
+        scale: 2,
         backgroundColor: '#0F172A',
+        style: {
+          width: `${targetWidth}px`,
+          minWidth: `${targetWidth}px`,
+          maxWidth: `${targetWidth}px`,
+          height: `${targetHeight}px`,
+          overflow: 'visible',
+          margin: '0',
+          boxSizing: 'border-box',
+        },
         filter: (node) =>
           !(node instanceof HTMLElement && node.dataset?.captureHide === 'true'),
       });

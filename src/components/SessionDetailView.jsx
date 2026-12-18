@@ -298,9 +298,17 @@ export default function SessionDetailView({
             type="date"
             value={session.date || getVietnamDateISO()}
             onChange={(e) => {
-              if (e.target.value) {
-                onUpdateSession({ ...session, date: e.target.value });
-              }
+              const nextDate = e.target.value;
+              if (!nextDate) return;
+              const nextDateLabel = formatVietnamDateWithWeekday(nextDate);
+              const dateSuffixPattern =
+                /\s*-\s*(?:Chủ Nhật|Thứ\s+[^,]+),\s*\d{2}\/\d{2}\/\d{4}$/;
+              const baseTitle = dateSuffixPattern.test(session.title || '')
+                ? session.title.replace(dateSuffixPattern, '').trim()
+                : (session.title || '').trim();
+              const nextTitle = baseTitle ? `${baseTitle} - ${nextDateLabel}` : nextDateLabel;
+              setTitleDraft(nextTitle);
+              onUpdateSession({ ...session, date: nextDate, title: nextTitle });
             }}
             onClick={(e) => {
               try {
