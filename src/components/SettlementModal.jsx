@@ -67,7 +67,7 @@ export default function SettlementModal({ session, memberQrs, onClose }) {
 
     try {
       const rect = targetEl.getBoundingClientRect();
-      const targetWidth = Math.round(rect.width) || 400;
+      const targetWidth = Math.max(390, Math.round(rect.width) || 400);
       const targetHeight = Math.ceil(targetEl.scrollHeight);
 
       const blob = await domToBlob(targetEl, {
@@ -212,34 +212,36 @@ export default function SettlementModal({ session, memberQrs, onClose }) {
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-[136px_1fr] gap-3 items-center">
-                    {/* Ảnh QR thu nhỏ vừa màn hình điện thoại */}
-                    <div className="bg-white rounded-2xl p-1.5 shadow-lg border border-slate-200 flex items-center justify-center">
+                  <div className="flex flex-col items-center gap-3">
+                    {/* Ảnh QR phóng lớn rõ nét vừa màn hình điện thoại */}
+                    <div className="bg-white rounded-2xl p-2.5 shadow-xl border border-slate-200 flex items-center justify-center">
                       <img
                         src={activeQrGroup.qrUrl}
                         alt={`Mã QR ${activeQrGroup.toName}`}
-                        className="w-32 h-32 object-contain rounded-xl"
+                        className="w-56 h-56 max-w-full object-contain rounded-xl"
                       />
                     </div>
 
-                    {/* Ghi chú số tiền từng người cần chuyển bên cạnh */}
-                    <div className="space-y-1.5 min-w-0">
-                      <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                        Số tiền cần chuyển
+                    {/* Ghi chú số tiền từng người cần chuyển ngay bên dưới */}
+                    <div className="w-full space-y-1.5">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 text-center">
+                        Số tiền từng người cần chuyển
                       </div>
-                      {activeQrGroup.items.map((item, i) => (
-                        <div
-                          key={i}
-                          className="rounded-xl bg-slate-900/90 border border-slate-700/80 px-2.5 py-2 flex items-center justify-between gap-1.5"
-                        >
-                          <span className="text-xs font-bold text-white truncate">
-                            {item.fromName}
-                          </span>
-                          <span className="text-xs font-extrabold text-lime-400 shrink-0">
-                            {formatVND(item.amount)}
-                          </span>
-                        </div>
-                      ))}
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {activeQrGroup.items.map((item, i) => (
+                          <div
+                            key={i}
+                            className="rounded-xl bg-slate-900/90 border border-slate-700/80 px-2.5 py-2 flex items-center justify-between gap-1.5 min-w-0"
+                          >
+                            <span className="text-xs font-bold text-white truncate">
+                              {item.fromName}
+                            </span>
+                            <span className="text-xs font-extrabold text-lime-400 whitespace-nowrap shrink-0">
+                              {formatVND(item.amount)}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -334,15 +336,15 @@ export default function SettlementModal({ session, memberQrs, onClose }) {
 
               {/* Optimal Transfers với nút Ẩn / Hiện */}
               <div>
-                <div className="flex items-center justify-between mb-2.5">
+                <div className="flex items-center justify-between mb-2.5 gap-2">
                   {showTransfers ? (
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 whitespace-nowrap">
                       Cần chuyển khoản
                     </h3>
                   ) : (
                     <span
                       data-capture-hide="true"
-                      className="text-xs font-bold uppercase tracking-wider text-slate-500"
+                      className="text-xs font-bold uppercase tracking-wider text-slate-500 whitespace-nowrap"
                     >
                       Cần chuyển khoản (đang ẩn)
                     </span>
@@ -389,12 +391,12 @@ export default function SettlementModal({ session, memberQrs, onClose }) {
                                   : 'bg-[#1E293B] border-slate-700 hover:border-lime-400/40'
                               }`}
                             >
-                              <div className="flex items-center gap-2 min-w-0">
-                                <span className="font-bold text-sm text-white truncate">
+                              <div className="flex items-center gap-2 min-w-0 flex-1">
+                                <span className="font-bold text-sm text-white whitespace-nowrap truncate">
                                   {t.fromName}
                                 </span>
                                 <ArrowRight className="w-4 h-4 text-lime-400 shrink-0" />
-                                <span className="font-bold text-sm text-cyan-300 truncate">
+                                <span className="font-bold text-sm text-cyan-300 whitespace-nowrap truncate">
                                   {t.toName}
                                 </span>
                               </div>
@@ -408,14 +410,14 @@ export default function SettlementModal({ session, memberQrs, onClose }) {
                                       setQrScreenTarget(t.toName);
                                     }}
                                     title={`Quét mã QR của ${t.toName}`}
-                                    className="px-2 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/30 border border-cyan-400/40 text-[10px] font-extrabold text-cyan-300 flex items-center gap-1 cursor-pointer"
+                                    className="px-2 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/30 border border-cyan-400/40 text-[10px] font-extrabold text-cyan-300 flex items-center gap-1 cursor-pointer whitespace-nowrap"
                                   >
                                     <QrCode className="w-3 h-3" />
                                     <span>QR</span>
                                   </button>
                                 )}
                                 <span
-                                  className={`font-extrabold text-sm ${
+                                  className={`font-extrabold text-sm whitespace-nowrap ${
                                     isPaid ? 'line-through text-slate-400' : 'text-lime-400'
                                   }`}
                                 >
@@ -442,15 +444,15 @@ export default function SettlementModal({ session, memberQrs, onClose }) {
 
               {/* Per Member Breakdown với nút Ẩn / Hiện */}
               <div>
-                <div className="flex items-center justify-between mb-2.5">
+                <div className="flex items-center justify-between mb-2.5 gap-2">
                   {showDetails ? (
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 whitespace-nowrap">
                       Chi tiết
                     </h3>
                   ) : (
                     <span
                       data-capture-hide="true"
-                      className="text-xs font-bold uppercase tracking-wider text-slate-500"
+                      className="text-xs font-bold uppercase tracking-wider text-slate-500 whitespace-nowrap"
                     >
                       Chi tiết (đang ẩn)
                     </span>
@@ -482,10 +484,12 @@ export default function SettlementModal({ session, memberQrs, onClose }) {
                         key={stat.member.id}
                         className="rounded-2xl bg-slate-800/50 border border-slate-700/60 p-3 space-y-1.5"
                       >
-                        <div className="flex items-center justify-between">
-                          <span className="font-bold text-sm text-white">{stat.member.name}</span>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-sm text-white whitespace-nowrap truncate min-w-0">
+                            {stat.member.name}
+                          </span>
                           <span
-                            className={`text-xs font-extrabold px-2 py-0.5 rounded-md ${
+                            className={`text-xs font-extrabold px-2 py-0.5 rounded-md whitespace-nowrap shrink-0 ${
                               stat.balance > 100
                                 ? 'bg-emerald-500/15 text-emerald-400'
                                 : stat.balance < -100
@@ -500,16 +504,16 @@ export default function SettlementModal({ session, memberQrs, onClose }) {
                               : 'Đủ'}
                           </span>
                         </div>
-                        <div className="flex items-center justify-between text-[11px] text-slate-400">
-                          <span>Đã ứng: {formatVND(stat.paid)}</span>
-                          <span>Phần chịu: {formatVND(stat.share)}</span>
+                        <div className="flex items-center justify-between gap-2 text-[11px] text-slate-400">
+                          <span className="whitespace-nowrap">Đã ứng: {formatVND(stat.paid)}</span>
+                          <span className="whitespace-nowrap">Phần chịu: {formatVND(stat.share)}</span>
                         </div>
                         {stat.breakdown.length > 0 && (
                           <div className="flex flex-wrap gap-1 pt-1">
                             {stat.breakdown.map((b, i) => (
                               <span
                                 key={i}
-                                className="text-[10px] px-2 py-0.5 rounded-md bg-slate-900/80 text-slate-300 border border-slate-700/60"
+                                className="text-[10px] px-2 py-0.5 rounded-md bg-slate-900/80 text-slate-300 border border-slate-700/60 whitespace-nowrap"
                               >
                                 {b.shortLabel}: {formatVND(b.amount)}
                               </span>

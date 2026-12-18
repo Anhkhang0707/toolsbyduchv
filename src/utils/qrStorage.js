@@ -23,7 +23,7 @@ export function compressQrImage(file) {
       const img = new Image();
       img.onerror = () => reject(new Error('Tệp không phải ảnh hợp lệ'));
       img.onload = () => {
-        const maxSize = 420;
+        const maxSize = 720;
         let { width, height } = img;
         if (width > maxSize || height > maxSize) {
           const ratio = Math.min(maxSize / width, maxSize / height);
@@ -39,7 +39,7 @@ export function compressQrImage(file) {
         ctx.fillRect(0, 0, width, height);
         ctx.drawImage(img, 0, 0, width, height);
 
-        resolve(canvas.toDataURL('image/jpeg', 0.86));
+        resolve(canvas.toDataURL('image/jpeg', 0.92));
       };
       img.src = reader.result;
     };
