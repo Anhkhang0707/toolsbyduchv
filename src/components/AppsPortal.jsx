@@ -343,9 +343,6 @@ export default function AppsPortal({ onOpenApp, isStudioMode = false }) {
                       All-in-One
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-300 mt-0.5 leading-relaxed">
-                    1 ứng dụng duy nhất tích hợp trọn bộ cả 4 app nhỏ bên dưới.
-                  </p>
                 </div>
               </div>
             </div>
@@ -358,14 +355,14 @@ export default function AppsPortal({ onOpenApp, isStudioMode = false }) {
                   version: 'v1.0.0',
                   apkUrl: '/downloads/StudioDuchv.apk',
                   apkFileName: 'StudioDuchv.apk',
-                  apkSize: '3.11 MB',
+                  apkSize: '3.13 MB',
                   platform: 'android',
                 })
               }
               className="mt-3.5 w-full py-2.5 px-4 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-extrabold text-xs flex items-center justify-center gap-2 transition active:scale-95 cursor-pointer shadow-[0_0_20px_rgba(34,211,238,0.25)]"
             >
               <Download className="w-4 h-4 stroke-[2.5]" />
-              <span>Download for Android (Studio Duchv)</span>
+              <span>Download for Android</span>
             </button>
           </section>
         )}
@@ -375,7 +372,7 @@ export default function AppsPortal({ onOpenApp, isStudioMode = false }) {
             <Sparkles className="w-3.5 h-3.5 text-lime-400" />
             {isStudioMode
               ? `Chọn ứng dụng để mở (${apps.length})`
-              : `Từng ứng dụng riêng lẻ (${apps.length})`}
+              : `Ứng dụng (${apps.length})`}
           </h2>
         </div>
 
@@ -399,13 +396,6 @@ export default function AppsPortal({ onOpenApp, isStudioMode = false }) {
               }
             />
           ))}
-
-          {/* Placeholder for future apps */}
-          <div className="rounded-3xl border border-dashed border-slate-700/80 bg-slate-900/40 p-4 text-center transition-all duration-300 ease-out hover:-translate-y-1 hover:scale-[1.01] hover:border-slate-500 hover:bg-slate-900/70 hover:shadow-[0_12px_28px_rgba(0,0,0,0.45)]">
-            <p className="text-xs font-semibold text-slate-400">
-              + Sẵn sàng tích hợp thêm các app mới của bạn tại đây
-            </p>
-          </div>
         </div>
       </main>
 
