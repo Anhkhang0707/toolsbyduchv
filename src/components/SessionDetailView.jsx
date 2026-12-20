@@ -45,7 +45,7 @@ export default function SessionDetailView({
   onUpdateSession,
   onOpenSettlement,
 }) {
-  const [activeTab, setActiveTab] = useState('expenses'); // 'expenses' | 'members'
+  const [activeTab, setActiveTab] = useState('members'); // 'members' | 'expenses'
   const [hideAddControls, setHideAddControls] = useState(false);
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState(session.title);
@@ -334,16 +334,6 @@ export default function SessionDetailView({
       <div className="px-4 pt-3">
         <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-slate-900/90 border border-slate-800">
           <button
-            onClick={() => setActiveTab('expenses')}
-            className={`py-2 px-3 rounded-xl text-xs font-bold transition cursor-pointer flex items-center justify-center gap-1.5 ${
-              activeTab === 'expenses'
-                ? 'bg-lime-400 text-slate-950 shadow-sm'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            <span>💰 Chi phí ({session.expenses.length})</span>
-          </button>
-          <button
             onClick={() => setActiveTab('members')}
             className={`py-2 px-3 rounded-xl text-xs font-bold transition cursor-pointer flex items-center justify-center gap-1.5 ${
               activeTab === 'members'
@@ -352,6 +342,16 @@ export default function SessionDetailView({
             }`}
           >
             <span>👥 Thành viên ({session.members.length})</span>
+          </button>
+          <button
+            onClick={() => setActiveTab('expenses')}
+            className={`py-2 px-3 rounded-xl text-xs font-bold transition cursor-pointer flex items-center justify-center gap-1.5 ${
+              activeTab === 'expenses'
+                ? 'bg-lime-400 text-slate-950 shadow-sm'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <span>💰 Chi phí ({session.expenses.length})</span>
           </button>
         </div>
       </div>

@@ -41,9 +41,20 @@
   .prompt { font-size: 14px; }
   #reset { width: 100%; }
   .signature { margin-top: 8px; text-align: center; color: #bbcec2; font-size: 12px; }
-  .score-only h1 { visibility: hidden; }
+  .score-only { position: fixed; inset: 0; width: 100vw; max-width: none; height: 100dvh; min-height: 100dvh;
+    border: 0; border-radius: 0; padding: 10px 14px 12px; z-index: 999; box-shadow: none; }
+  .score-only header { position: absolute; top: 10px; right: 14px; z-index: 10; }
+  .score-only h1 { display: none; }
+  .score-only #display { min-height: 36px; padding: 0 12px; font-size: 13px; background: #203a30d9; backdrop-filter: blur(6px); }
   .score-only #settings, .score-only .banner, .score-only .undo, .score-only #reset { display: none; }
-  .phone:fullscreen { width: 100%; height: 100%; border: 0; border-radius: 0; }
+  .score-only .board-area { padding-top: 0; min-height: 0; }
+  .score-only .board { gap: 12px; min-height: 0; }
+  .score-only .card { min-height: 0; border-radius: 20px; padding: 10px 12px; }
+  .score-only .name { font-size: clamp(18px, 4vmin, 30px); margin-bottom: 4px; }
+  .score-only .score { font-size: clamp(88px, 34vmin, 220px); line-height: 1; }
+  .score-only.wide-score .score { font-size: clamp(68px, 26vmin, 170px); }
+  .score-only .signature { margin-top: 6px; font-size: 11px; }
+  .phone:fullscreen { width: 100%; max-width: none; height: 100%; border: 0; border-radius: 0; }
   dialog { border: 0; border-radius: 20px; color: #122821; padding: 22px;
     width: min(330px, calc(100% - 36px)); }
   dialog::backdrop { background: #0b191498; }
@@ -60,12 +71,14 @@
     .phone { width: 100%; min-height: 100dvh; border: 0; border-radius: 0; box-shadow: none; }
   }
   @media (orientation: landscape) and (max-height: 600px) {
-    .phone { width: min(100%, 920px); padding-block: 8px; }
+    body { padding: 0; background: #122821; }
+    .phone { width: 100%; max-width: none; min-height: 100dvh; height: 100dvh; border: 0; border-radius: 0; box-shadow: none; padding: 8px 14px; }
     .banner { margin-top: 6px; padding: 6px 14px; display: flex; align-items: center; gap: 16px; }
     .status { font-size: 16px; margin: 0; }
-    .board-area { padding-top: 6px; }
-    .card { min-height: 120px; }
-    .score { font-size: 72px; }
+    .board-area { padding-top: 6px; min-height: 0; }
+    .card { min-height: 0; }
+    .score { font-size: clamp(60px, 22vh, 110px); }
+    .score-only .score { font-size: clamp(88px, 38vh, 220px); }
     .signature { margin-top: 4px; }
   }
 </style>
@@ -149,21 +162,74 @@
   const winner = () => match.scores.findIndex(score => score >= match.target);
   const hasPoints = () => match.scores.some(score => score > 0);
   let scoreOnly = false;
-  let wakeLock;
+  let wakeLock = null;
   let wakeRequestPending = false;
+  let noSleepVideo = null;
+
+  function ensureNoSleepVideo() {
+    if (noSleepVideo) return noSleepVideo;
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = 2;
+      canvas.height = 2;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.fillStyle = '#122821';
+        ctx.fillRect(0, 0, 2, 2);
+      }
+      if (typeof canvas.captureStream === 'function') {
+        const video = document.createElement('video');
+        video.setAttribute('playsinline', '');
+        video.setAttribute('muted', '');
+        video.muted = true;
+        video.loop = true;
+        video.style.cssText = 'position:fixed;width:1px;height:1px;opacity:0.001;pointer-events:none;bottom:0;right:0;';
+        video.srcObject = canvas.captureStream(1);
+        document.body.appendChild(video);
+        noSleepVideo = video;
+      }
+    } catch {
+      // ignore if canvas captureStream is unavailable
+    }
+    return noSleepVideo;
+  }
+
+  function startNoSleepFallback() {
+    const video = ensureNoSleepVideo();
+    if (video && video.paused) {
+      video.play().catch(() => {});
+    }
+  }
+
+  function stopNoSleepFallback() {
+    if (noSleepVideo && !noSleepVideo.paused) {
+      noSleepVideo.pause();
+    }
+  }
 
   async function keepAwake() {
+    if (scoreOnly) startNoSleepFallback();
     if (!navigator.wakeLock || wakeRequestPending || document.hidden || (wakeLock && !wakeLock.released)) return;
     wakeRequestPending = true;
     try {
       wakeLock = await navigator.wakeLock.request('screen');
+      wakeLock.addEventListener('release', () => {
+        wakeLock = null;
+        if (scoreOnly && !document.hidden) {
+          setTimeout(keepAwake, 300);
+        }
+      });
     } catch {
-      // Android keeps its screen awake independently of browser permissions.
+      // Fallback video keeps screen awake when Wake Lock API is blocked
     } finally {
       wakeRequestPending = false;
     }
   }
-  document.addEventListener('visibilitychange', keepAwake);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && (scoreOnly || !wakeLock)) {
+      keepAwake();
+    }
+  });
   document.addEventListener('pointerdown', keepAwake);
   keepAwake();
 
@@ -221,14 +287,24 @@
     phone.classList.toggle('score-only', enabled);
     get('display').textContent = enabled ? 'Thoát' : 'Chỉ hiện điểm';
     get('display').setAttribute('aria-pressed', String(enabled));
+    if (enabled) {
+      startNoSleepFallback();
+      keepAwake();
+    } else {
+      stopNoSleepFallback();
+    }
+    try {
+      window.parent?.postMessage({ type: 'SCOREBOARD_SCORE_ONLY', enabled }, '*');
+    } catch {}
   }
   get('display').addEventListener('click', () => {
-    showScoreOnly(!scoreOnly);
-    if (scoreOnly) phone.requestFullscreen?.().catch(() => {});
+    const next = !scoreOnly;
+    showScoreOnly(next);
+    if (next) phone.requestFullscreen?.().catch(() => {});
     else if (document.fullscreenElement === phone) document.exitFullscreen().catch(() => {});
   });
   document.addEventListener('fullscreenchange', () => {
-    if (!document.fullscreenElement) showScoreOnly(false);
+    if (!document.fullscreenElement && scoreOnly) showScoreOnly(false);
   });
   get('settings').addEventListener('click', () => {
     nameFields.forEach((field, player) => { field.value = match.names[player]; });

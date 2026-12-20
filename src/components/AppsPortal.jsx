@@ -10,6 +10,7 @@ import {
   Package,
   X,
   Share,
+  Eye,
 } from 'lucide-react';
 
 function InteractiveAppCard({ app, onOpenApp, onDownload, isStudioMode }) {
@@ -166,6 +167,8 @@ function InteractiveAppCard({ app, onOpenApp, onDownload, isStudioMode }) {
 export default function AppsPortal({ onOpenApp, isStudioMode = false }) {
   const [flipKey, setFlipKey] = useState(0);
   const [downloadModal, setDownloadModal] = useState(null); // { appName, platform }
+  const [visitStats, setVisitStats] = useState(null);
+  const hasCountedVisitRef = useRef(false);
 
   // Tự động kích hoạt hiệu ứng lật chữ 3D mỗi 30 giây
   useEffect(() => {
@@ -174,6 +177,31 @@ export default function AppsPortal({ onOpenApp, isStudioMode = false }) {
     }, 30000);
     return () => clearInterval(timer);
   }, []);
+
+  // Ghi nhận và lấy tổng lượt truy cập trang web mỗi lần tải trang
+  useEffect(() => {
+    if (isStudioMode || hasCountedVisitRef.current) return;
+    hasCountedVisitRef.current = true;
+
+    let cancelled = false;
+    fetch('/api/visits', { method: 'POST' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && data && typeof data.total === 'number') {
+          setVisitStats({
+            today: typeof data.today === 'number' ? data.today : 0,
+            total: data.total,
+          });
+        }
+      })
+      .catch(() => {
+        // Bỏ qua nếu đang chạy local dev không có Netlify Functions
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isStudioMode]);
 
   const triggerFlip = () => setFlipKey((k) => k + 1);
 
@@ -218,7 +246,7 @@ export default function AppsPortal({ onOpenApp, isStudioMode = false }) {
       emoji: '💸',
       apkUrl: '/downloads/ChiaBillPro.apk',
       apkFileName: 'ChiaBillPro.apk',
-      apkSize: '3.09 MB',
+      apkSize: '3.54 MB',
       glowColor: 'rgba(132, 204, 22, 0.22)',
       rippleColor: 'rgba(132, 204, 22, 0.35)',
       accentClass:
@@ -237,7 +265,7 @@ export default function AppsPortal({ onOpenApp, isStudioMode = false }) {
       emoji: '🐺',
       apkUrl: '/downloads/QuanTroMaSoi.apk',
       apkFileName: 'QuanTroMaSoi.apk',
-      apkSize: '3.09 MB',
+      apkSize: '3.62 MB',
       glowColor: 'rgba(139, 92, 246, 0.25)',
       rippleColor: 'rgba(139, 92, 246, 0.38)',
       accentClass:
@@ -256,7 +284,7 @@ export default function AppsPortal({ onOpenApp, isStudioMode = false }) {
       emoji: '🏆',
       apkUrl: '/downloads/BangTySo.apk',
       apkFileName: 'BangTySo.apk',
-      apkSize: '21 KB',
+      apkSize: '3.37 MB',
       glowColor: 'rgba(16, 185, 129, 0.22)',
       rippleColor: 'rgba(16, 185, 129, 0.35)',
       accentClass:
@@ -275,7 +303,7 @@ export default function AppsPortal({ onOpenApp, isStudioMode = false }) {
       emoji: '🃏',
       apkUrl: '/downloads/TinhDiemBai-Duchv.apk',
       apkFileName: 'TinhDiemBai-Duchv.apk',
-      apkSize: '2.99 MB',
+      apkSize: '3.38 MB',
       glowColor: 'rgba(245, 158, 11, 0.22)',
       rippleColor: 'rgba(245, 158, 11, 0.35)',
       accentClass:
@@ -328,54 +356,6 @@ export default function AppsPortal({ onOpenApp, isStudioMode = false }) {
 
       {/* Main Content */}
       <main className="px-5 py-5 space-y-4 flex-1">
-        {/* All-in-One App Banner: Studio Duchv (chỉ hiện trên web để tải APK) */}
-        {!isStudioMode && (
-          <section className="rounded-3xl bg-gradient-to-br from-cyan-500/20 via-slate-800/90 to-slate-900 border border-cyan-400/40 p-4 shadow-lg transition-all duration-300 ease-out hover:-translate-y-1 hover:scale-[1.01] hover:border-cyan-400/80 hover:shadow-[0_16px_36px_rgba(0,0,0,0.5),0_0_24px_rgba(34,211,238,0.2)]">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="w-11 h-11 rounded-2xl bg-cyan-400/15 border border-cyan-400/40 flex items-center justify-center shrink-0">
-                  <Package className="w-5 h-5 text-cyan-300" />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h2 className="font-extrabold text-base text-white">Studio Duchv</h2>
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-cyan-400/20 text-cyan-300 border border-cyan-400/30">
-                      All-in-One
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <button
-              onClick={() =>
-                setDownloadModal({
-                  appName: 'Studio Duchv (All-in-One)',
-                  emoji: '📦',
-                  version: 'v1.0.0',
-                  apkUrl: '/downloads/StudioDuchv.apk',
-                  apkFileName: 'StudioDuchv.apk',
-                  apkSize: '3.13 MB',
-                  platform: 'android',
-                })
-              }
-              className="mt-3.5 w-full py-2.5 px-4 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-extrabold text-xs flex items-center justify-center gap-2 transition active:scale-95 cursor-pointer shadow-[0_0_20px_rgba(34,211,238,0.25)]"
-            >
-              <Download className="w-4 h-4 stroke-[2.5]" />
-              <span>Download for Android</span>
-            </button>
-          </section>
-        )}
-
-        <div className="flex items-center justify-between pt-1">
-          <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-            <Sparkles className="w-3.5 h-3.5 text-lime-400" />
-            {isStudioMode
-              ? `Chọn ứng dụng để mở (${apps.length})`
-              : `Ứng dụng (${apps.length})`}
-          </h2>
-        </div>
-
         <div className="space-y-3.5">
           {apps.map((app) => (
             <InteractiveAppCard
@@ -400,10 +380,25 @@ export default function AppsPortal({ onOpenApp, isStudioMode = false }) {
       </main>
 
       {/* Footer */}
-      <footer className="px-5 py-5 border-t border-slate-800/70 text-center">
-        <p className="text-[11px] font-medium text-slate-500 tracking-wide transition-transform duration-300 hover:-translate-y-0.5 hover:text-slate-300 inline-block">
-          Designed &amp; Developed by <span className="text-slate-300 font-semibold">Duchv</span>
-        </p>
+      <footer className="px-5 py-5 border-t border-slate-800/70">
+        <div className="max-w-3xl mx-auto flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-center">
+          <p className="text-[11px] font-medium text-slate-500 tracking-wide transition-transform duration-300 hover:-translate-y-0.5 hover:text-slate-300 inline-block">
+            Designed &amp; Developed by <span className="text-slate-300 font-semibold">Duchv</span>
+          </p>
+          {!isStudioMode && (
+            <span
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-900/90 border border-slate-700/80 text-[11px] font-semibold text-slate-300 shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:scale-[1.03] hover:border-lime-400/50 hover:text-lime-300 hover:shadow-[0_0_16px_rgba(132,204,22,0.2)]"
+              title="Thống kê lượt truy cập trang web"
+            >
+              <Eye className="w-3.5 h-3.5 text-lime-400 shrink-0" />
+              <span>
+                {visitStats
+                  ? `Hôm nay: ${visitStats.today.toLocaleString('vi-VN')} • Tổng: ${visitStats.total.toLocaleString('vi-VN')}`
+                  : '...'}
+              </span>
+            </span>
+          )}
+        </div>
       </footer>
 
       {/* Download / Install Guide Modal */}

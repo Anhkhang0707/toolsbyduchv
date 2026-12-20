@@ -26,7 +26,7 @@ export default function HomeView({
             <h1 className="text-lg font-extrabold tracking-tight text-white flex items-center gap-1.5">
               ChiaBill <span className="text-lime-400">Pro</span>
             </h1>
-            <p className="text-xs text-slate-400">Chia tiền nhóm đa năng • Chuẩn từng đồng</p>
+            <p className="text-xs text-slate-400">Chia tiền thông minh</p>
           </div>
         </div>
 

@@ -54,6 +54,21 @@ export default function App() {
   const [showSavePrompt, setShowSavePrompt] = useState(false);
   const [showSettlement, setShowSettlement] = useState(false);
   const [showContacts, setShowContacts] = useState(false);
+  const [scoreboardFull, setScoreboardFull] = useState(false);
+
+  useEffect(() => {
+    const onMessage = (event) => {
+      if (event?.data?.type === 'SCOREBOARD_SCORE_ONLY') {
+        setScoreboardFull(!!event.data.enabled);
+      }
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, []);
+
+  useEffect(() => {
+    if (currentApp !== 'scoreboard') setScoreboardFull(false);
+  }, [currentApp]);
 
   useEffect(() => {
     try {
@@ -159,9 +174,19 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-[#060911] flex justify-center sm:py-6 sm:px-4">
+    <div
+      className={`min-h-screen bg-[#060911] flex justify-center ${
+        currentApp === 'scoreboard' ? 'sm:py-0 sm:px-0' : 'sm:py-6 sm:px-4'
+      }`}
+    >
       {/* Mobile App Container */}
-      <div className="w-full max-w-[440px] min-h-screen sm:min-h-[820px] bg-[#0F172A] sm:rounded-[36px] sm:border sm:border-slate-800/90 sm:shadow-[0_20px_80px_rgba(0,0,0,0.75)] flex flex-col relative overflow-x-hidden">
+      <div
+        className={`w-full min-h-screen bg-[#0F172A] flex flex-col relative overflow-x-hidden ${
+          currentApp === 'scoreboard'
+            ? 'max-w-[920px] sm:min-h-screen'
+            : 'max-w-[440px] sm:min-h-[820px] sm:rounded-[36px] sm:border sm:border-slate-800/90 sm:shadow-[0_20px_80px_rgba(0,0,0,0.75)]'
+        }`}
+      >
         {/* Top Portal Switcher Bar when inside an app (chỉ hiện ở bản Portal/Studio) */}
         {ENTRY_APP === 'portal' && currentApp !== 'portal' && (
           <div className="bg-[#090D16] border-b border-slate-800/90 px-4 py-2 flex items-center justify-between text-xs shrink-0">
@@ -217,11 +242,17 @@ export default function App() {
         {currentApp === 'werewolf' && <WerewolfApp contacts={contacts} />}
 
         {currentApp === 'scoreboard' && (
-          <div className="flex-1 flex flex-col min-h-[760px]">
+          <div className="flex-1 flex flex-col min-h-[calc(100dvh-44px)]">
             <iframe
               src="./apps/bang-ty-so.html"
               title="Bảng Tỷ Số"
-              className="w-full flex-1 border-0 bg-[#122821]"
+              allowFullScreen
+              allow="fullscreen; screen-wake-lock"
+              className={
+                scoreboardFull
+                  ? 'fixed inset-0 z-50 w-screen h-dvh border-0 bg-[#122821]'
+                  : 'w-full flex-1 border-0 bg-[#122821]'
+              }
             />
           </div>
         )}
