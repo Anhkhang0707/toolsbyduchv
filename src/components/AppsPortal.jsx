@@ -11,6 +11,7 @@ import {
   X,
   Share,
   Eye,
+  Dices,
 } from 'lucide-react';
 
 function InteractiveAppCard({ app, onOpenApp, onDownload, isStudioMode }) {
@@ -311,6 +312,25 @@ export default function AppsPortal({ onOpenApp, isStudioMode = false }) {
       badgeClass: 'bg-amber-400/15 text-amber-300 border-amber-400/30',
       buttonClass: 'bg-amber-400 hover:bg-amber-300 text-slate-950',
       icon: Sparkles,
+    },
+    {
+      id: 'decision',
+      name: 'Quay Quyết Định',
+      version: 'v1.0.0',
+      category: 'Tiện ích • Ngẫu nhiên',
+      description:
+        'Vòng quay may mắn chọn nhanh không cần nghĩ (Ăn gì, Uống gì, Ai trả tiền...), tùy chỉnh tỷ lệ từng ô, tung đồng xu & đổ xúc xắc.',
+      emoji: '🎯',
+      apkUrl: '/downloads/QuayQuyetDinh.apk',
+      apkFileName: 'QuayQuyetDinh.apk',
+      apkSize: '3.62 MB',
+      glowColor: 'rgba(244, 63, 94, 0.24)',
+      rippleColor: 'rgba(244, 63, 94, 0.36)',
+      accentClass:
+        'from-rose-500/15 via-slate-800/90 to-slate-900 border-rose-400/40 hover:border-rose-400/90 hover:shadow-[0_18px_40px_rgba(0,0,0,0.55),0_0_28px_rgba(244,63,94,0.22)]',
+      badgeClass: 'bg-rose-500/15 text-rose-300 border-rose-400/30',
+      buttonClass: 'bg-rose-500 hover:bg-rose-400 text-white',
+      icon: Dices,
     },
   ];
 

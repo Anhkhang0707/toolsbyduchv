@@ -6,6 +6,7 @@ import SessionDetailView from './components/SessionDetailView';
 import SettlementModal from './components/SettlementModal';
 import ContactsModal from './components/ContactsModal';
 import WerewolfApp from './components/werewolf/WerewolfApp';
+import DecisionWheelApp from './components/DecisionWheelApp';
 import { DEFAULT_CONTACTS, INITIAL_SESSIONS } from './data/templates';
 import { formatVietnamDateWithWeekday, getVietnamDateISO } from './utils/splitLogic';
 import { normalizeMemberKey } from './utils/qrStorage';
@@ -224,6 +225,7 @@ export default function App() {
                 <option value="werewolf">🐺 Quản Trò Ma Sói</option>
                 <option value="scoreboard">🏆 Bảng Tỷ Số</option>
                 <option value="cardscore">🃏 Tính Điểm Bài</option>
+                <option value="decision">🎯 Quay Quyết Định</option>
               </select>
             </div>
           </div>
@@ -240,6 +242,8 @@ export default function App() {
         )}
 
         {currentApp === 'werewolf' && <WerewolfApp contacts={contacts} />}
+
+        {currentApp === 'decision' && <DecisionWheelApp contacts={contacts} />}
 
         {currentApp === 'scoreboard' && (
           <div className="flex-1 flex flex-col min-h-[calc(100dvh-44px)]">
