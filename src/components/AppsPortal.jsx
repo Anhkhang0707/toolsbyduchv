@@ -323,7 +323,7 @@ export default function AppsPortal({ onOpenApp, isStudioMode = false }) {
       emoji: '🎯',
       apkUrl: '/downloads/QuayQuyetDinh.apk',
       apkFileName: 'QuayQuyetDinh.apk',
-      apkSize: '3.62 MB',
+      apkSize: '4.05 MB',
       glowColor: 'rgba(244, 63, 94, 0.24)',
       rippleColor: 'rgba(244, 63, 94, 0.36)',
       accentClass:

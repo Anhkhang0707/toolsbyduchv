@@ -15,6 +15,8 @@ import {
   Coins,
   Dices,
 } from 'lucide-react';
+import coinQuocHuyImg from '../assets/images/coin-quochuy.png';
+import coin5000dImg from '../assets/images/coin-5000d.png';
 
 const STORAGE_KEY = 'duchv_decision_wheels_v1';
 const HISTORY_KEY = 'duchv_decision_history_v1';
@@ -116,6 +118,9 @@ function playWinSound(audioCtxRef) {
       audioCtxRef.current = new AudioCtx();
     }
     const ctx = audioCtxRef.current;
+    if (ctx.state === 'suspended') {
+      ctx.resume().catch(() => {});
+    }
     const notes = [523.25, 659.25, 783.99, 1046.5];
     notes.forEach((freq, idx) => {
       const osc = ctx.createOscillator();
@@ -150,10 +155,11 @@ export default function DecisionWheelApp({ contacts = [] }) {
   });
 
   const [activePresetId, setActivePresetId] = useState(() => presets[0]?.id || 'preset-food');
-  const [mode, setMode] = useState('wheel'); // 'wheel' | 'quick' (coin & dice)
+  const [mode, setMode] = useState('wheel'); // 'wheel' | 'quick'
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [removeAfterWin, setRemoveAfterWin] = useState(false);
-  const [rotation, setRotation] = useState(0); // degrees
+  const [backupItemsMap, setBackupItemsMap] = useState({});
+  const [rotation, setRotation] = useState(0);
   const [isSpinning, setIsSpinning] = useState(false);
   const [winner, setWinner] = useState(null);
   const [newItemText, setNewItemText] = useState('');
@@ -170,8 +176,10 @@ export default function DecisionWheelApp({ contacts = [] }) {
   });
 
   // Quick Coin / Dice state
-  const [coinResult, setCoinResult] = useState(null); // 'Sấp' | 'Ngửa'
+  const [coinResult, setCoinResult] = useState('heads'); // 'heads' (Quoc Huy - Ngua) | 'tails' (5000d - Sap)
   const [coinFlipping, setCoinFlipping] = useState(false);
+  const [coinFlipCount, setCoinFlipCount] = useState(0);
+  const [coinStats, setCoinStats] = useState({ heads: 0, tails: 0 });
   const [diceValues, setDiceValues] = useState([6]);
   const [diceCount, setDiceCount] = useState(1);
   const [diceRolling, setDiceRolling] = useState(false);
@@ -216,6 +224,7 @@ export default function DecisionWheelApp({ contacts = [] }) {
 
   const items = activePreset?.items || [];
   const totalWeight = items.reduce((sum, it) => sum + Math.max(1, Number(it.weight) || 1), 0);
+  const backupItems = backupItemsMap[activePreset?.id];
 
   // Compute slice angles [startDeg, endDeg] starting from 0 at 12 o'clock clockwise
   const slices = useMemo(() => {
@@ -248,19 +257,39 @@ export default function DecisionWheelApp({ contacts = [] }) {
     );
   };
 
+  const handleToggleRemoveAfterWin = (checked) => {
+    setRemoveAfterWin(checked);
+    if (checked && activePreset && !backupItemsMap[activePreset.id]) {
+      setBackupItemsMap((prev) => ({
+        ...prev,
+        [activePreset.id]: JSON.parse(JSON.stringify(activePreset.items)),
+      }));
+    }
+  };
+
+  const handleRestoreBackup = () => {
+    if (!activePreset || !backupItems || isSpinning) return;
+    updateActiveItems(JSON.parse(JSON.stringify(backupItems)));
+    setWinner(null);
+  };
+
   const handleAddItem = (labelOverride) => {
     const clean = (labelOverride ?? newItemText).trim();
     if (!clean || isSpinning) return;
     const nextColor = SLICE_COLORS[items.length % SLICE_COLORS.length];
-    updateActiveItems((prev) => [
-      ...prev,
-      {
-        id: `opt-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-        label: clean,
-        weight: 1,
-        color: nextColor,
-      },
-    ]);
+    const newOpt = {
+      id: `opt-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      label: clean,
+      weight: 1,
+      color: nextColor,
+    };
+    updateActiveItems((prev) => [...prev, newOpt]);
+    if (removeAfterWin && activePreset) {
+      setBackupItemsMap((prev) => ({
+        ...prev,
+        [activePreset.id]: [...(prev[activePreset.id] || items), newOpt],
+      }));
+    }
     if (labelOverride === undefined) setNewItemText('');
   };
 
@@ -317,36 +346,50 @@ export default function DecisionWheelApp({ contacts = [] }) {
       color: SLICE_COLORS[idx % SLICE_COLORS.length],
     }));
     updateActiveItems(contactItems);
+    if (removeAfterWin && activePreset) {
+      setBackupItemsMap((prev) => ({
+        ...prev,
+        [activePreset.id]: JSON.parse(JSON.stringify(contactItems)),
+      }));
+    }
     setWinner(null);
   };
 
   const spinWheel = () => {
     if (isSpinning || slices.length < 2) return;
+    if (removeAfterWin && activePreset && !backupItemsMap[activePreset.id]) {
+      setBackupItemsMap((prev) => ({
+        ...prev,
+        [activePreset.id]: JSON.parse(JSON.stringify(activePreset.items)),
+      }));
+    }
+
     setWinner(null);
     setIsSpinning(true);
 
     const startRot = rotationRef.current;
-    // Spin 6 to 9 full turns + random angle
-    const extraSpins = (6 + Math.floor(Math.random() * 4)) * 360;
+    // Quay 7-10 vòng và giảm tốc sâu trong 7.2 giây để tăng hồi hộp
+    const extraSpins = (7 + Math.floor(Math.random() * 4)) * 360;
     const randomOffset = Math.random() * 360;
     const targetRot = startRot + extraSpins + randomOffset;
-    const duration = 4200; // ms
+    const duration = 7200; // ms
     const startTime = performance.now();
 
     let lastSliceId = null;
 
+    // Mũi tên ở bên phải (hướng 3 giờ = 90 độ theo chiều kim đồng hồ từ 12 giờ)
     const getSliceAtRotation = (deg) => {
-      // Pointer is at top (0 deg), wheel rotates clockwise by deg
-      const pointerAngle = ((360 - (deg % 360)) + 360) % 360;
+      const pointerAngle = ((90 - (deg % 360)) + 360) % 360;
       return slices.find((s) => pointerAngle >= s.start && pointerAngle < s.end) || slices[0];
     };
 
-    const easeOutQuart = (t) => 1 - Math.pow(1 - t, 4);
+    // Ease out quintic (1 - (1-t)^5) giúp đoạn cuối chậm dần thật lâu và hồi hộp
+    const easeOutQuint = (t) => 1 - Math.pow(1 - t, 5);
 
     const step = (now) => {
       const elapsed = now - startTime;
       const progress = Math.min(1, elapsed / duration);
-      const eased = easeOutQuart(progress);
+      const eased = easeOutQuint(progress);
       const currentDeg = startRot + (targetRot - startRot) * eased;
 
       rotationRef.current = currentDeg;
@@ -355,7 +398,7 @@ export default function DecisionWheelApp({ contacts = [] }) {
       const currentSlice = getSliceAtRotation(currentDeg);
       if (currentSlice && currentSlice.id !== lastSliceId) {
         lastSliceId = currentSlice.id;
-        if (soundEnabled && progress < 0.99) {
+        if (soundEnabled && progress < 0.992) {
           playTickSound(audioCtxRef);
         }
       }
@@ -389,22 +432,41 @@ export default function DecisionWheelApp({ contacts = [] }) {
     animFrameRef.current = requestAnimationFrame(step);
   };
 
-  const handleAcceptWinner = () => {
-    if (removeAfterWin && winner && items.length > 2) {
+  const applyWinnerRemovalIfNeeded = () => {
+    if (removeAfterWin && winner && items.length > 1) {
       updateActiveItems((prev) => prev.filter((it) => it.id !== winner.id));
     }
+  };
+
+  const handleAcceptWinner = () => {
+    applyWinnerRemovalIfNeeded();
     setWinner(null);
+  };
+
+  const handleSpinAgainFromModal = () => {
+    const remainingCount = removeAfterWin && winner ? items.length - 1 : items.length;
+    applyWinnerRemovalIfNeeded();
+    setWinner(null);
+    if (remainingCount >= 2) {
+      setTimeout(spinWheel, 100);
+    }
   };
 
   const handleFlipCoin = () => {
     if (coinFlipping) return;
+    const nextRes = Math.random() < 0.5 ? 'heads' : 'tails';
+    setCoinResult(nextRes);
+    setCoinFlipCount((c) => c + 1);
     setCoinFlipping(true);
+    if (soundEnabled) playTickSound(audioCtxRef);
     setTimeout(() => {
-      const res = Math.random() < 0.5 ? 'Sấp' : 'Ngửa';
-      setCoinResult(res);
       setCoinFlipping(false);
+      setCoinStats((prev) => ({
+        ...prev,
+        [nextRes]: prev[nextRes] + 1,
+      }));
       if (soundEnabled) playWinSound(audioCtxRef);
-    }, 650);
+    }, 1350);
   };
 
   const handleRollDice = () => {
@@ -415,7 +477,7 @@ export default function DecisionWheelApp({ contacts = [] }) {
       setDiceValues(vals);
       setDiceRolling(false);
       if (soundEnabled) playWinSound(audioCtxRef);
-    }, 550);
+    }, 650);
   };
 
   const titleChars = [
@@ -447,6 +509,38 @@ export default function DecisionWheelApp({ contacts = [] }) {
         .decision-letter-drop {
           display: inline-block;
           animation: duchvLetterDrop 0.48s cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+        @keyframes coinTossHeads {
+          0% { transform: translateY(0) scale(1) rotateX(0deg); }
+          25% { transform: translateY(-115px) scale(1.22) rotateX(720deg); }
+          55% { transform: translateY(-135px) scale(1.28) rotateX(1440deg); }
+          85% { transform: translateY(4px) scale(0.96) rotateX(2130deg); }
+          93% { transform: translateY(-10px) scale(1.03) rotateX(2160deg); }
+          100% { transform: translateY(0) scale(1) rotateX(2160deg); }
+        }
+        @keyframes coinTossTails {
+          0% { transform: translateY(0) scale(1) rotateX(0deg); }
+          25% { transform: translateY(-115px) scale(1.22) rotateX(720deg); }
+          55% { transform: translateY(-135px) scale(1.28) rotateX(1440deg); }
+          85% { transform: translateY(4px) scale(0.96) rotateX(2310deg); }
+          93% { transform: translateY(-10px) scale(1.03) rotateX(2340deg); }
+          100% { transform: translateY(0) scale(1) rotateX(2340deg); }
+        }
+        @keyframes coinShadow {
+          0% { transform: scale(1); opacity: 0.55; }
+          30% { transform: scale(0.45); opacity: 0.18; }
+          55% { transform: scale(0.38); opacity: 0.12; }
+          85% { transform: scale(1.08); opacity: 0.65; }
+          100% { transform: scale(1); opacity: 0.55; }
+        }
+        .coin-toss-heads {
+          animation: coinTossHeads 1.35s cubic-bezier(0.25, 0.8, 0.35, 1) forwards;
+        }
+        .coin-toss-tails {
+          animation: coinTossTails 1.35s cubic-bezier(0.25, 0.8, 0.35, 1) forwards;
+        }
+        .coin-shadow-anim {
+          animation: coinShadow 1.35s cubic-bezier(0.25, 0.8, 0.35, 1) forwards;
         }
       `}</style>
 
@@ -551,23 +645,25 @@ export default function DecisionWheelApp({ contacts = [] }) {
             </button>
           </div>
 
-          {/* Wheel Display */}
+          {/* Wheel Display (Pointer on the RIGHT pointing LEFT for easy horizontal text reading) */}
           <div className="relative flex flex-col items-center justify-center py-2">
-            {/* Pointer Triangle */}
-            <div className="z-20 -mb-3 drop-shadow-[0_4px_10px_rgba(0,0,0,0.6)]">
-              <svg width="32" height="28" viewBox="0 0 32 28">
-                <polygon
-                  points="16,27 2,2 30,2"
-                  fill="#FBBF24"
-                  stroke="#0F172A"
-                  strokeWidth="2.5"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </div>
-
-            {/* SVG Wheel */}
             <div className="relative w-[300px] h-[300px] sm:w-[320px] sm:h-[320px] rounded-full p-2 bg-gradient-to-br from-slate-700/80 via-slate-800 to-slate-900 shadow-[0_20px_50px_rgba(0,0,0,0.65),0_0_30px_rgba(244,63,94,0.18)] border border-slate-600/60">
+              {/* Right-side Pointer Arrow */}
+              <div
+                aria-label="Kim chỉ bên phải"
+                className="absolute -right-3.5 top-1/2 -translate-y-1/2 z-20 drop-shadow-[0_4px_10px_rgba(0,0,0,0.75)]"
+              >
+                <svg width="30" height="34" viewBox="0 0 30 34">
+                  <polygon
+                    points="2,17 28,3 28,31"
+                    fill="#FBBF24"
+                    stroke="#0F172A"
+                    strokeWidth="2.5"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </div>
+
               <svg
                 viewBox="-150 -150 300 300"
                 className="w-full h-full rounded-full"
@@ -576,17 +672,15 @@ export default function DecisionWheelApp({ contacts = [] }) {
                   willChange: 'transform',
                 }}
               >
-                {slices.length === 0 && (
-                  <circle cx="0" cy="0" r="145" fill="#1E293B" />
-                )}
+                {slices.length === 0 && <circle cx="0" cy="0" r="145" fill="#1E293B" />}
                 {slices.map((s) => {
                   if (slices.length === 1) {
                     return (
                       <g key={s.id}>
                         <circle cx="0" cy="0" r="145" fill={s.color} />
                         <text
-                          x="0"
-                          y="-60"
+                          x="72"
+                          y="4"
                           fill="#FFFFFF"
                           fontSize="14"
                           fontWeight="800"
@@ -607,27 +701,21 @@ export default function DecisionWheelApp({ contacts = [] }) {
                   const d = `M 0 0 L ${x1} ${y1} A 145 145 0 ${largeArc} 1 ${x2} ${y2} Z`;
 
                   const textAngle = s.mid - 90;
-                  const label =
-                    s.label.length > 13 ? `${s.label.slice(0, 12)}…` : s.label;
+                  const label = s.label.length > 13 ? `${s.label.slice(0, 12)}…` : s.label;
 
                   return (
                     <g key={s.id}>
-                      <path
-                        d={d}
-                        fill={s.color}
-                        stroke="#0F172A"
-                        strokeWidth="2"
-                      />
+                      <path d={d} fill={s.color} stroke="#0F172A" strokeWidth="2" />
                       <g transform={`rotate(${textAngle})`}>
                         <text
-                          x="92"
+                          x="90"
                           y="4"
                           fill="#FFFFFF"
                           fontSize={slices.length > 8 ? '10.5' : '12'}
                           fontWeight="800"
                           textAnchor="middle"
                           style={{
-                            textShadow: '0 1px 3px rgba(0,0,0,0.65)',
+                            textShadow: '0 1px 3px rgba(0,0,0,0.7)',
                           }}
                         >
                           {label}
@@ -649,6 +737,23 @@ export default function DecisionWheelApp({ contacts = [] }) {
               </button>
             </div>
 
+            {/* Single-spin elimination mode alert when down to 1 option */}
+            {slices.length === 1 && (
+              <div className="mt-3 w-full rounded-2xl bg-amber-500/15 border border-amber-400/40 px-3.5 py-2.5 flex items-center justify-between gap-2">
+                <div className="text-xs text-amber-200">
+                  Lựa chọn cuối cùng: <strong className="text-white">{slices[0].label}</strong>
+                </div>
+                {backupItems && (
+                  <button
+                    onClick={handleRestoreBackup}
+                    className="px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950 font-extrabold text-[11px] shrink-0 cursor-pointer"
+                  >
+                    Khôi phục ({backupItems.length})
+                  </button>
+                )}
+              </div>
+            )}
+
             {/* Spin CTA */}
             <button
               onClick={spinWheel}
@@ -660,10 +765,35 @@ export default function DecisionWheelApp({ contacts = [] }) {
                 {slices.length < 2
                   ? 'Cần ít nhất 2 lựa chọn để quay'
                   : isSpinning
-                  ? 'Đang quay...'
+                  ? 'Đang quay hồi hộp...'
                   : 'QUAY NGAY!'}
               </span>
             </button>
+
+            {/* Quick toggle: Each slice spins once */}
+            <div className="mt-2.5 w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-slate-900/80 border border-slate-700/70">
+              <label className="flex items-center gap-2 cursor-pointer flex-1">
+                <input
+                  type="checkbox"
+                  checked={removeAfterWin}
+                  onChange={(e) => handleToggleRemoveAfterWin(e.target.checked)}
+                  className="accent-rose-500 w-4 h-4 cursor-pointer shrink-0"
+                />
+                <span className="text-xs font-semibold text-slate-200">
+                  Mỗi ô chỉ quay 1 lần (bỏ ô đã trúng)
+                </span>
+              </label>
+
+              {backupItems && backupItems.length > items.length && (
+                <button
+                  onClick={handleRestoreBackup}
+                  disabled={isSpinning}
+                  className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[11px] font-bold text-amber-300 shrink-0 cursor-pointer transition"
+                >
+                  Khôi phục ({backupItems.length})
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Options Editor */}
@@ -698,19 +828,6 @@ export default function DecisionWheelApp({ contacts = [] }) {
                 )}
               </div>
             </div>
-
-            {/* Remove after win toggle */}
-            <label className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-900/70 border border-slate-700/60 cursor-pointer">
-              <span className="text-[11px] font-medium text-slate-300">
-                Loại bỏ lựa chọn vừa trúng ở lượt sau
-              </span>
-              <input
-                type="checkbox"
-                checked={removeAfterWin}
-                onChange={(e) => setRemoveAfterWin(e.target.checked)}
-                className="accent-rose-500 w-4 h-4 cursor-pointer"
-              />
-            </label>
 
             {/* Add Option Input */}
             <div className="flex gap-2">
@@ -816,29 +933,101 @@ export default function DecisionWheelApp({ contacts = [] }) {
           )}
         </div>
       ) : (
-        /* Quick Coin & Dice Mode */
+        /* Quick Coin (5000 VND 3D Toss) & Dice Mode */
         <div className="px-4 pt-4 space-y-4">
           {/* Coin Flip */}
-          <div className="rounded-3xl bg-[#1E293B]/90 border border-slate-700/80 p-5 text-center space-y-4 hover:border-amber-400/50 transition">
-            <div className="flex items-center justify-center gap-2 text-sm font-bold text-amber-300">
-              <Coins className="w-4 h-4" />
-              <span>Tung Đồng Xu (50 / 50)</span>
+          <div className="rounded-3xl bg-[#1E293B]/90 border border-slate-700/80 p-5 text-center space-y-3 hover:border-amber-400/50 transition overflow-hidden">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-1.5 text-sm font-bold text-amber-300">
+                <Coins className="w-4 h-4" />
+                <span>Tung Đồng Xu 5.000đ</span>
+              </div>
+              <div className="text-[11px] text-slate-400 font-semibold">
+                Ngửa: <span className="text-amber-300">{coinStats.heads}</span> • Sấp:{' '}
+                <span className="text-rose-300">{coinStats.tails}</span>
+              </div>
             </div>
 
-            <div className="flex justify-center">
+            {/* 3D Coin Stage */}
+            <div
+              className="relative h-52 flex flex-col items-center justify-end pb-4"
+              style={{ perspective: '900px' }}
+            >
               <div
-                className={`w-28 h-28 rounded-full border-4 border-amber-400 bg-gradient-to-br from-amber-300 via-amber-500 to-yellow-600 text-slate-950 font-black text-xl flex items-center justify-center shadow-[0_12px_30px_rgba(245,158,11,0.35)] transition-transform duration-500 ${
-                  coinFlipping ? 'animate-spin scale-110' : ''
+                key={`coin-${coinFlipCount}`}
+                onClick={handleFlipCoin}
+                className={`relative w-32 h-32 cursor-pointer ${
+                  coinFlipping
+                    ? coinResult === 'heads'
+                      ? 'coin-toss-heads'
+                      : 'coin-toss-tails'
+                    : ''
                 }`}
+                style={{
+                  transformStyle: 'preserve-3d',
+                  transform: !coinFlipping
+                    ? coinResult === 'heads'
+                      ? 'rotateX(0deg)'
+                      : 'rotateX(180deg)'
+                    : undefined,
+                }}
               >
-                {coinFlipping ? '...' : coinResult || 'SẤP / NGỬA'}
+                {/* Mặt Ngửa: Quốc Huy Việt Nam */}
+                <div
+                  className="absolute inset-0 rounded-full shadow-[0_10px_28px_rgba(245,158,11,0.38)]"
+                  style={{ backfaceVisibility: 'hidden' }}
+                >
+                  <img
+                    src={coinQuocHuyImg}
+                    alt="Mặt Ngửa - Quốc Huy 2003"
+                    className="w-full h-full object-contain rounded-full select-none"
+                    draggable={false}
+                  />
+                </div>
+
+                {/* Mặt Sấp: 5000 ĐỒNG Chùa Một Cột */}
+                <div
+                  className="absolute inset-0 rounded-full shadow-[0_10px_28px_rgba(245,158,11,0.38)]"
+                  style={{
+                    backfaceVisibility: 'hidden',
+                    transform: 'rotateX(180deg)',
+                  }}
+                >
+                  <img
+                    src={coin5000dImg}
+                    alt="Mặt Sấp - 5000 Đồng"
+                    className="w-full h-full object-contain rounded-full select-none"
+                    draggable={false}
+                  />
+                </div>
               </div>
+
+              {/* Dynamic Ground Shadow */}
+              <div
+                key={`shadow-${coinFlipCount}`}
+                className={`mt-2 w-24 h-3 rounded-full bg-black/60 blur-[4px] ${
+                  coinFlipping ? 'coin-shadow-anim' : ''
+                }`}
+              />
+            </div>
+
+            <div className="text-sm font-extrabold">
+              {coinFlipping ? (
+                <span className="text-amber-300 animate-pulse">Đang tung xu lên không trung...</span>
+              ) : (
+                <span className="text-white">
+                  Kết quả:{' '}
+                  <span className="text-amber-300">
+                    {coinResult === 'heads' ? 'NGỬA (Quốc Huy)' : 'SẤP (5.000 Đồng)'}
+                  </span>
+                </span>
+              )}
             </div>
 
             <button
               onClick={handleFlipCoin}
               disabled={coinFlipping}
-              className="w-full py-3 rounded-2xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-sm cursor-pointer transition"
+              className="w-full py-3 rounded-2xl bg-gradient-to-r from-amber-400 to-yellow-500 hover:from-amber-300 hover:to-yellow-400 disabled:opacity-60 text-slate-950 font-extrabold text-sm cursor-pointer transition shadow-[0_8px_24px_rgba(245,158,11,0.25)]"
             >
               {coinFlipping ? 'Đang tung...' : 'Tung đồng xu'}
             </button>
@@ -926,17 +1115,19 @@ export default function DecisionWheelApp({ contacts = [] }) {
                 Kết quả đã chọn
               </p>
               <h3 className="text-2xl font-black text-white break-words">{winner.label}</h3>
+              {removeAfterWin && items.length > 1 && (
+                <p className="text-[11px] text-amber-300/90 pt-1">
+                  Ô này sẽ được bỏ khỏi vòng quay cho lượt tiếp theo
+                </p>
+              )}
             </div>
             <div className="flex gap-2 pt-2">
               <button
-                onClick={() => {
-                  handleAcceptWinner();
-                  setTimeout(spinWheel, 80);
-                }}
+                onClick={handleSpinAgainFromModal}
                 className="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                <span>Quay lại</span>
+                <span>Quay tiếp</span>
               </button>
               <button
                 onClick={handleAcceptWinner}
