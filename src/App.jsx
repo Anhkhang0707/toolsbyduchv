@@ -225,7 +225,7 @@ export default function App() {
                 <option value="werewolf">🐺 Quản Trò Ma Sói</option>
                 <option value="scoreboard">🏆 Bảng Tỷ Số</option>
                 <option value="cardscore">🃏 Tính Điểm Bài</option>
-                <option value="decision">🎯 Quay Quyết Định</option>
+                <option value="decision">🎯 Vòng Quay May Mắn</option>
               </select>
             </div>
           </div>
