@@ -1,5 +1,11 @@
 {
   "name": "toolsbyduchv",
   "compatibility_date": "2026-12-15",
-  "pages_build_output_dir": "./dist"
+  "pages_build_output_dir": "./dist",
+  "kv_namespaces": [
+    {
+      "binding": "SITE_STATS",
+      "id": "e33db3e94c484501be6fe93f17bbfa81"
+    }
+  ]
 }
