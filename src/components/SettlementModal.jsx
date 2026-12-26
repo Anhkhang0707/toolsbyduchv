@@ -8,6 +8,7 @@ import {
   EyeOff,
   QrCode,
   ArrowLeft,
+  Download,
 } from 'lucide-react';
 import { domToBlob } from 'modern-screenshot';
 import {
@@ -61,7 +62,15 @@ export default function SettlementModal({ session, memberQrs, onClose }) {
   const activeQrGroup =
     qrGroups.find((g) => g.toName === qrScreenTarget) || qrGroups[0] || null;
 
-  const captureElementAsImage = async (targetEl, filePrefix) => {
+  const blobToDataUrl = (blob) =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(reader.result);
+      reader.onerror = reject;
+      reader.readAsDataURL(blob);
+    });
+
+  const captureElementAsImage = async (targetEl, filePrefix, action = 'copy') => {
     if (!targetEl || captureStatus === 'capturing') return;
     setCaptureStatus('capturing');
 
@@ -93,6 +102,43 @@ export default function SettlementModal({ session, memberQrs, onClose }) {
         return;
       }
 
+      const fileName = `${filePrefix}-${session.date || 'buoi-choi'}-${Date.now()}.png`;
+      const androidBridge = typeof window !== 'undefined' ? window.AndroidBridge : null;
+
+      if (action === 'download') {
+        if (androidBridge?.saveImage) {
+          const dataUrl = await blobToDataUrl(blob);
+          const ok = androidBridge.saveImage(dataUrl, fileName);
+          setCaptureStatus(ok ? 'saved' : '');
+          setTimeout(() => setCaptureStatus(''), 2500);
+          return;
+        }
+
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1500);
+
+        setCaptureStatus('saved');
+        setTimeout(() => setCaptureStatus(''), 2500);
+        return;
+      }
+
+      // action === 'copy'
+      if (androidBridge?.copyImage) {
+        const dataUrl = await blobToDataUrl(blob);
+        const ok = androidBridge.copyImage(dataUrl, fileName);
+        if (ok) {
+          setCaptureStatus('copied');
+          setTimeout(() => setCaptureStatus(''), 2500);
+          return;
+        }
+      }
+
       if (navigator.clipboard && typeof ClipboardItem !== 'undefined') {
         try {
           await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
@@ -100,12 +146,18 @@ export default function SettlementModal({ session, memberQrs, onClose }) {
           setTimeout(() => setCaptureStatus(''), 2500);
           return;
         } catch {
-          // Fallback tải/chia sẻ ảnh nếu thiết bị không hỗ trợ ghi ảnh clipboard
+          // Tiếp tục fallback bên dưới nếu trình duyệt mobile chặn ghi ảnh clipboard
         }
       }
 
-      const fileName = `${filePrefix}-${session.date || 'buoi-choi'}.png`;
       const file = new File([blob], fileName, { type: 'image/png' });
+      if (androidBridge?.shareImage) {
+        const dataUrl = await blobToDataUrl(blob);
+        androidBridge.shareImage(dataUrl, fileName);
+        setCaptureStatus('saved');
+        setTimeout(() => setCaptureStatus(''), 2500);
+        return;
+      }
 
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
         try {
@@ -117,10 +169,11 @@ export default function SettlementModal({ session, memberQrs, onClose }) {
           setTimeout(() => setCaptureStatus(''), 2500);
           return;
         } catch {
-          // Bỏ qua nếu user hủy share
+          // User hủy share
         }
       }
 
+      // Fallback cuối: tải ảnh về máy
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -128,7 +181,7 @@ export default function SettlementModal({ session, memberQrs, onClose }) {
       document.body.appendChild(a);
       a.click();
       a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
 
       setCaptureStatus('saved');
       setTimeout(() => setCaptureStatus(''), 2500);
@@ -260,24 +313,32 @@ export default function SettlementModal({ session, memberQrs, onClose }) {
           <div className="p-4 border-t border-slate-800 bg-[#090D16] flex gap-2">
             <button
               onClick={() => setQrScreenTarget(null)}
-              className="px-4 py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs cursor-pointer"
+              className="px-3.5 py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs cursor-pointer shrink-0"
             >
               Quay lại
             </button>
             <button
-              onClick={() => captureElementAsImage(qrCaptureRef.current, 'qr-chuyen-khoan')}
+              onClick={() => captureElementAsImage(qrCaptureRef.current, 'qr-chuyen-khoan', 'download')}
+              disabled={captureStatus === 'capturing'}
+              className="px-4 py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100 font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer shrink-0"
+            >
+              <Download className="w-4 h-4" />
+              <span>Tải ảnh</span>
+            </button>
+            <button
+              onClick={() => captureElementAsImage(qrCaptureRef.current, 'qr-chuyen-khoan', 'copy')}
               disabled={captureStatus === 'capturing'}
               className="flex-1 py-3 rounded-2xl bg-cyan-400 hover:bg-cyan-300 disabled:opacity-70 text-slate-950 font-extrabold text-sm flex items-center justify-center gap-2 transition cursor-pointer"
             >
               {captureStatus === 'copied' ? (
                 <>
                   <Check className="w-4 h-4 stroke-[2.5]" />
-                  <span>Đã copy ảnh QR!</span>
+                  <span>Đã copy!</span>
                 </>
               ) : captureStatus === 'saved' ? (
                 <>
                   <Check className="w-4 h-4 stroke-[2.5]" />
-                  <span>Đã xuất ảnh QR!</span>
+                  <span>Đã lưu ảnh!</span>
                 </>
               ) : (
                 <>
@@ -537,12 +598,12 @@ export default function SettlementModal({ session, memberQrs, onClose }) {
           </div>
         </div>
 
-        {/* Footer Actions: Quét QR (nếu có) + Copy ảnh */}
+        {/* Footer Actions: Quét QR (nếu có) + Tải ảnh + Copy ảnh */}
         <div className="p-4 border-t border-slate-800 bg-[#090D16] flex gap-2">
           {qrGroups.length > 0 && (
             <button
               onClick={() => setQrScreenTarget(qrGroups[0].toName)}
-              className="px-4 py-3.5 rounded-2xl bg-cyan-400/15 hover:bg-cyan-400/25 border border-cyan-400/45 text-cyan-300 font-extrabold text-sm flex items-center justify-center gap-1.5 transition active:scale-[0.98] cursor-pointer shrink-0"
+              className="px-3.5 py-3.5 rounded-2xl bg-cyan-400/15 hover:bg-cyan-400/25 border border-cyan-400/45 text-cyan-300 font-extrabold text-xs flex items-center justify-center gap-1.5 transition active:scale-[0.98] cursor-pointer shrink-0"
             >
               <QrCode className="w-4 h-4 stroke-[2.5]" />
               <span>Quét QR</span>
@@ -550,7 +611,16 @@ export default function SettlementModal({ session, memberQrs, onClose }) {
           )}
 
           <button
-            onClick={() => captureElementAsImage(captureRef.current, 'chia-tien')}
+            onClick={() => captureElementAsImage(captureRef.current, 'chia-tien', 'download')}
+            disabled={captureStatus === 'capturing'}
+            className="px-3.5 py-3.5 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100 font-bold text-xs flex items-center justify-center gap-1.5 transition active:scale-[0.98] cursor-pointer shrink-0"
+          >
+            <Download className="w-4 h-4 stroke-[2.2]" />
+            <span>Tải ảnh</span>
+          </button>
+
+          <button
+            onClick={() => captureElementAsImage(captureRef.current, 'chia-tien', 'copy')}
             disabled={captureStatus === 'capturing'}
             className="flex-1 py-3.5 rounded-2xl bg-lime-400 hover:bg-lime-300 disabled:opacity-70 text-slate-950 font-extrabold text-sm flex items-center justify-center gap-2 transition active:scale-[0.98] cursor-pointer"
           >
@@ -562,12 +632,12 @@ export default function SettlementModal({ session, memberQrs, onClose }) {
             ) : captureStatus === 'saved' ? (
               <>
                 <Check className="w-4 h-4 stroke-[2.5]" />
-                <span>Đã xuất ảnh!</span>
+                <span>Đã lưu ảnh!</span>
               </>
             ) : captureStatus === 'capturing' ? (
               <>
                 <Camera className="w-4 h-4 stroke-[2.5] animate-pulse" />
-                <span>Đang tạo ảnh...</span>
+                <span>Đang tạo...</span>
               </>
             ) : (
               <>

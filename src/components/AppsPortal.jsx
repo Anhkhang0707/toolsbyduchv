@@ -247,7 +247,7 @@ export default function AppsPortal({ onOpenApp, isStudioMode = false }) {
       emoji: '💸',
       apkUrl: '/downloads/ChiaBillPro.apk',
       apkFileName: 'ChiaBillPro.apk',
-      apkSize: '3.54 MB',
+      apkSize: '3.85 MB',
       glowColor: 'rgba(132, 204, 22, 0.22)',
       rippleColor: 'rgba(132, 204, 22, 0.35)',
       accentClass:
