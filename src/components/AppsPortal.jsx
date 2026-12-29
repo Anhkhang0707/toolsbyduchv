@@ -12,6 +12,11 @@ import {
   Share,
   Eye,
   Dices,
+  Gamepad2,
+  Grid3x3,
+  Hash,
+  Bomb,
+  Crown,
 } from 'lucide-react';
 
 function InteractiveAppCard({ app, onOpenApp, onDownload, isStudioMode }) {
@@ -135,7 +140,7 @@ function InteractiveAppCard({ app, onOpenApp, onDownload, isStudioMode }) {
           <ArrowUpRight className="w-4 h-4 stroke-[2.5] transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
         </button>
 
-        {!isStudioMode && (
+        {!isStudioMode && app.apkUrl && (
           <div className="grid grid-cols-2 gap-2">
             <button
               onClick={(e) => {
@@ -330,6 +335,126 @@ export default function AppsPortal({ onOpenApp, isStudioMode = false }) {
       badgeClass: 'bg-sky-500/15 text-sky-300 border-sky-400/30',
       buttonClass: 'bg-sky-500 hover:bg-sky-400 text-slate-950',
       icon: Dices,
+    },
+    {
+      id: 'pikachu',
+      name: 'Pikachu Cổ Điển',
+      version: 'v1.0.0',
+      category: 'Game Trí Tuệ • Nối thú',
+      description: 'Nối cặp hình giống nhau tối đa 3 đoạn thẳng trên bảng 16×9.',
+      emoji: '⚡',
+      glowColor: 'rgba(250, 204, 21, 0.24)',
+      rippleColor: 'rgba(250, 204, 21, 0.36)',
+      accentClass:
+        'from-indigo-500/20 via-slate-800/90 to-slate-900 border-amber-400/40 hover:border-amber-400/90 hover:shadow-[0_18px_40px_rgba(0,0,0,0.55),0_0_28px_rgba(250,204,21,0.22)]',
+      badgeClass: 'bg-amber-400/15 text-amber-300 border-amber-400/30',
+      buttonClass: 'bg-amber-400 hover:bg-amber-300 text-slate-950',
+      icon: Gamepad2,
+    },
+    {
+      id: 'sudoku',
+      name: 'Sudoku Pro',
+      version: 'v1.0.0',
+      category: 'Game Trí Tuệ • Logic',
+      description: 'Giải số 9×9 nhiều cấp độ, ghi chú nháp & gợi ý.',
+      emoji: '🔢',
+      glowColor: 'rgba(34, 211, 238, 0.24)',
+      rippleColor: 'rgba(34, 211, 238, 0.36)',
+      accentClass:
+        'from-cyan-500/15 via-slate-800/90 to-slate-900 border-cyan-400/40 hover:border-cyan-400/90 hover:shadow-[0_18px_40px_rgba(0,0,0,0.55),0_0_28px_rgba(34,211,238,0.22)]',
+      badgeClass: 'bg-cyan-400/15 text-cyan-300 border-cyan-400/30',
+      buttonClass: 'bg-cyan-400 hover:bg-cyan-300 text-slate-950',
+      icon: Grid3x3,
+    },
+    {
+      id: 'game2048',
+      name: 'Game 2048',
+      version: 'v1.0.0',
+      category: 'Game Trí Tuệ • Ghép số',
+      description: 'Trượt ghép các ô số đạt mốc 2048, hỗ trợ lùi bước.',
+      emoji: '🟨',
+      glowColor: 'rgba(251, 191, 36, 0.24)',
+      rippleColor: 'rgba(251, 191, 36, 0.36)',
+      accentClass:
+        'from-amber-500/15 via-slate-800/90 to-slate-900 border-amber-400/40 hover:border-amber-400/90 hover:shadow-[0_18px_40px_rgba(0,0,0,0.55),0_0_28px_rgba(251,191,36,0.22)]',
+      badgeClass: 'bg-amber-400/15 text-amber-300 border-amber-400/30',
+      buttonClass: 'bg-amber-400 hover:bg-amber-300 text-slate-950',
+      icon: Hash,
+    },
+    {
+      id: 'minesweeper',
+      name: 'Dò Mìn',
+      version: 'v1.0.0',
+      category: 'Game Trí Tuệ • Cổ điển',
+      description: 'Lật ô suy luận vị trí mìn & cắm cờ, 3 cấp độ.',
+      emoji: '💣',
+      glowColor: 'rgba(16, 185, 129, 0.24)',
+      rippleColor: 'rgba(16, 185, 129, 0.36)',
+      accentClass:
+        'from-emerald-500/15 via-slate-800/90 to-slate-900 border-emerald-400/40 hover:border-emerald-400/90 hover:shadow-[0_18px_40px_rgba(0,0,0,0.55),0_0_28px_rgba(16,185,129,0.22)]',
+      badgeClass: 'bg-emerald-400/15 text-emerald-300 border-emerald-400/30',
+      buttonClass: 'bg-emerald-400 hover:bg-emerald-300 text-slate-950',
+      icon: Bomb,
+    },
+    {
+      id: 'chess',
+      name: 'Cờ Vua',
+      version: 'v1.0.0',
+      category: 'Game Trí Tuệ • Đối kháng',
+      description: 'Đấu trí với máy hoặc 2 người trên cùng thiết bị.',
+      emoji: '♟️',
+      glowColor: 'rgba(139, 92, 246, 0.24)',
+      rippleColor: 'rgba(139, 92, 246, 0.36)',
+      accentClass:
+        'from-violet-500/15 via-slate-800/90 to-slate-900 border-violet-400/40 hover:border-violet-400/90 hover:shadow-[0_18px_40px_rgba(0,0,0,0.55),0_0_28px_rgba(139,92,246,0.22)]',
+      badgeClass: 'bg-violet-400/15 text-violet-300 border-violet-400/30',
+      buttonClass: 'bg-violet-400 hover:bg-violet-300 text-slate-950',
+      icon: Crown,
+    },
+    {
+      id: 'xiangqi',
+      name: 'Cờ Tướng',
+      version: 'v1.0.0',
+      category: 'Game Trí Tuệ • Đối kháng',
+      description: 'Bàn cờ gỗ truyền thống, đấu với máy hoặc 2 người.',
+      emoji: '🏮',
+      glowColor: 'rgba(244, 63, 94, 0.24)',
+      rippleColor: 'rgba(244, 63, 94, 0.36)',
+      accentClass:
+        'from-rose-500/15 via-slate-800/90 to-slate-900 border-rose-400/40 hover:border-rose-400/90 hover:shadow-[0_18px_40px_rgba(0,0,0,0.55),0_0_28px_rgba(244,63,94,0.22)]',
+      badgeClass: 'bg-rose-400/15 text-rose-300 border-rose-400/30',
+      buttonClass: 'bg-rose-500 hover:bg-rose-400 text-white',
+      icon: Crown,
+    },
+    {
+      id: 'caro',
+      name: 'Cờ Caro Vô Hạn',
+      version: 'v1.0.0',
+      category: 'Game Trí Tuệ • Đối kháng',
+      description: 'Bàn cờ vô hạn kéo 4 hướng, 5 mức độ AI hoặc 2 người.',
+      emoji: '⭕',
+      glowColor: 'rgba(56, 189, 248, 0.24)',
+      rippleColor: 'rgba(56, 189, 248, 0.36)',
+      accentClass:
+        'from-sky-500/15 via-slate-800/90 to-slate-900 border-sky-400/40 hover:border-sky-400/90 hover:shadow-[0_18px_40px_rgba(0,0,0,0.55),0_0_28px_rgba(56,189,248,0.22)]',
+      badgeClass: 'bg-sky-400/15 text-sky-300 border-sky-400/30',
+      buttonClass: 'bg-sky-400 hover:bg-sky-300 text-slate-950',
+      icon: Grid3x3,
+    },
+    {
+      id: 'sokoban',
+      name: 'Đẩy Thùng Sokoban',
+      version: 'v1.0.0',
+      category: 'Game Trí Tuệ • Giải đố',
+      description: '15 màn từ Dễ đến Siêu khó, hỗ trợ lùi bước.',
+      emoji: '📦',
+      glowColor: 'rgba(245, 158, 11, 0.24)',
+      rippleColor: 'rgba(245, 158, 11, 0.36)',
+      accentClass:
+        'from-amber-500/15 via-slate-800/90 to-slate-900 border-amber-400/40 hover:border-amber-400/90 hover:shadow-[0_18px_40px_rgba(0,0,0,0.55),0_0_28px_rgba(245,158,11,0.22)]',
+      badgeClass: 'bg-amber-400/15 text-amber-300 border-amber-400/30',
+      buttonClass: 'bg-amber-400 hover:bg-amber-300 text-slate-950',
+      icon: Package,
     },
   ];
 

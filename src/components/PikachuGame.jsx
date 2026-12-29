@@ -1,0 +1,852 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Trophy,
+  Volume2,
+  VolumeX,
+  Pause,
+  Play,
+  RotateCcw,
+  Shuffle,
+  Lightbulb,
+  X,
+} from 'lucide-react';
+
+const ROWS = 9;
+const COLS = 16;
+const TOTAL_CELLS = ROWS * COLS; // 144 cells = 72 pairs
+const BASE_TIME = 300; // 300 seconds per level
+const HIGHSCORE_KEY = 'duchv_pikachu_highscore_v1';
+
+const POKEMON_SPRITES = import.meta.glob('../assets/pokemon/*.png', {
+  eager: true,
+  import: 'default',
+});
+
+const POKEMON_IDS = Array.from({ length: 36 }, (_, i) => i + 1);
+
+const TILE_SET = POKEMON_IDS.map((pid, idx) => ({
+  id: idx + 1,
+  src: POKEMON_SPRITES[`../assets/pokemon/${pid}.png`],
+}));
+
+const LEVEL_MODES = [
+  { name: 'Đứng yên', type: 'static' },
+  { name: 'Dồn xuống dưới', type: 'down' },
+  { name: 'Dồn lên trên', type: 'up' },
+  { name: 'Dồn sang trái', type: 'left' },
+  { name: 'Dồn sang phải', type: 'right' },
+  { name: 'Dồn vào giữa (dọc)', type: 'center_v' },
+  { name: 'Tỏa ra 2 bên', type: 'split_h' },
+  { name: 'Dồn vào giữa (ngang)', type: 'center_h' },
+];
+
+// Create padded matrix (ROWS+2) x (COLS+2) where 0 = empty
+function createEmptyBoard() {
+  return Array.from({ length: ROWS + 2 }, () => Array(COLS + 2).fill(0));
+}
+
+function cloneBoard(board) {
+  return board.map((row) => [...row]);
+}
+
+function isLineClear(board, r1, c1, r2, c2) {
+  if (r1 === r2) {
+    const minC = Math.min(c1, c2);
+    const maxC = Math.max(c1, c2);
+    for (let c = minC + 1; c < maxC; c++) {
+      if (board[r1][c] !== 0) return false;
+    }
+    return true;
+  }
+  if (c1 === c2) {
+    const minR = Math.min(r1, r2);
+    const maxR = Math.max(r1, r2);
+    for (let r = minR + 1; r < maxR; r++) {
+      if (board[r][c1] !== 0) return false;
+    }
+    return true;
+  }
+  return false;
+}
+
+// Find valid connection path with <= 3 segments (max 2 turns)
+function findConnectionPath(board, p1, p2) {
+  if (!p1 || !p2) return null;
+  if (p1.r === p2.r && p1.c === p2.c) return null;
+  const val1 = board[p1.r]?.[p1.c];
+  const val2 = board[p2.r]?.[p2.c];
+  if (!val1 || val1 !== val2) return null;
+
+  // 0 turns (straight line)
+  if ((p1.r === p2.r || p1.c === p2.c) && isLineClear(board, p1.r, p1.c, p2.r, p2.c)) {
+    return [p1, p2];
+  }
+
+  // 1 turn (L-shape)
+  const corner1 = { r: p1.r, c: p2.c };
+  if (
+    board[corner1.r][corner1.c] === 0 &&
+    isLineClear(board, p1.r, p1.c, corner1.r, corner1.c) &&
+    isLineClear(board, corner1.r, corner1.c, p2.r, p2.c)
+  ) {
+    return [p1, corner1, p2];
+  }
+
+  const corner2 = { r: p2.r, c: p1.c };
+  if (
+    board[corner2.r][corner2.c] === 0 &&
+    isLineClear(board, p1.r, p1.c, corner2.r, corner2.c) &&
+    isLineClear(board, corner2.r, corner2.c, p2.r, p2.c)
+  ) {
+    return [p1, corner2, p2];
+  }
+
+  // 2 turns (Z-shape or U-shape, including outer padding row 0 / ROWS+1 and col 0 / COLS+1)
+  // Scan horizontally from p1 to every col c
+  for (let c = 0; c <= COLS + 1; c++) {
+    if (c === p1.c || c === p2.c) continue;
+    if (
+      board[p1.r][c] === 0 &&
+      board[p2.r][c] === 0 &&
+      isLineClear(board, p1.r, p1.c, p1.r, c) &&
+      isLineClear(board, p1.r, c, p2.r, c) &&
+      isLineClear(board, p2.r, c, p2.r, p2.c)
+    ) {
+      return [p1, { r: p1.r, c }, { r: p2.r, c }, p2];
+    }
+  }
+
+  // Scan vertically from p1 to every row r
+  for (let r = 0; r <= ROWS + 1; r++) {
+    if (r === p1.r || r === p2.r) continue;
+    if (
+      board[r][p1.c] === 0 &&
+      board[r][p2.c] === 0 &&
+      isLineClear(board, p1.r, p1.c, r, p1.c) &&
+      isLineClear(board, r, p1.c, r, p2.c) &&
+      isLineClear(board, r, p2.c, p2.r, p2.c)
+    ) {
+      return [p1, { r, c: p1.c }, { r, c: p2.c }, p2];
+    }
+  }
+
+  return null;
+}
+
+function findAnyValidPair(board) {
+  const byType = new Map();
+  for (let r = 1; r <= ROWS; r++) {
+    for (let c = 1; c <= COLS; c++) {
+      const v = board[r][c];
+      if (!v) continue;
+      if (!byType.has(v)) byType.set(v, []);
+      byType.get(v).push({ r, c });
+    }
+  }
+  for (const list of byType.values()) {
+    for (let i = 0; i < list.length; i++) {
+      for (let j = i + 1; j < list.length; j++) {
+        const path = findConnectionPath(board, list[i], list[j]);
+        if (path) return [list[i], list[j], path];
+      }
+    }
+  }
+  return null;
+}
+
+function countRemainingTiles(board) {
+  let count = 0;
+  for (let r = 1; r <= ROWS; r++) {
+    for (let c = 1; c <= COLS; c++) {
+      if (board[r][c] !== 0) count++;
+    }
+  }
+  return count;
+}
+
+function shuffleExistingTiles(board) {
+  const coords = [];
+  const vals = [];
+  for (let r = 1; r <= ROWS; r++) {
+    for (let c = 1; c <= COLS; c++) {
+      if (board[r][c] !== 0) {
+        coords.push({ r, c });
+        vals.push(board[r][c]);
+      }
+    }
+  }
+  if (vals.length === 0) return board;
+
+  for (let attempt = 0; attempt < 25; attempt++) {
+    for (let i = vals.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [vals[i], vals[j]] = [vals[j], vals[i]];
+    }
+    const next = cloneBoard(board);
+    coords.forEach((pt, idx) => {
+      next[pt.r][pt.c] = vals[idx];
+    });
+    if (findAnyValidPair(next)) return next;
+  }
+
+  const fallback = cloneBoard(board);
+  coords.forEach((pt, idx) => {
+    fallback[pt.r][pt.c] = vals[idx];
+  });
+  return fallback;
+}
+
+function generateInitialBoard(level) {
+  const numTypes = Math.min(TILE_SET.length, 24 + Math.min(12, (level - 1) * 2));
+  const pool = [];
+  const pairCount = TOTAL_CELLS / 2; // 72 pairs
+  for (let i = 0; i < pairCount; i++) {
+    const typeId = TILE_SET[i % numTypes].id;
+    pool.push(typeId, typeId);
+  }
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+
+  const board = createEmptyBoard();
+  let idx = 0;
+  for (let r = 1; r <= ROWS; r++) {
+    for (let c = 1; c <= COLS; c++) {
+      board[r][c] = pool[idx++];
+    }
+  }
+  return findAnyValidPair(board) ? board : shuffleExistingTiles(board);
+}
+
+function applyGravity(board, level) {
+  const mode = LEVEL_MODES[(level - 1) % LEVEL_MODES.length].type;
+  if (mode === 'static') return board;
+  const next = cloneBoard(board);
+
+  if (mode === 'down') {
+    for (let c = 1; c <= COLS; c++) {
+      const colVals = [];
+      for (let r = ROWS; r >= 1; r--) {
+        if (next[r][c] !== 0) colVals.push(next[r][c]);
+      }
+      for (let r = ROWS, i = 0; r >= 1; r--, i++) {
+        next[r][c] = i < colVals.length ? colVals[i] : 0;
+      }
+    }
+  } else if (mode === 'up') {
+    for (let c = 1; c <= COLS; c++) {
+      const colVals = [];
+      for (let r = 1; r <= ROWS; r++) {
+        if (next[r][c] !== 0) colVals.push(next[r][c]);
+      }
+      for (let r = 1, i = 0; r <= ROWS; r++, i++) {
+        next[r][c] = i < colVals.length ? colVals[i] : 0;
+      }
+    }
+  } else if (mode === 'left') {
+    for (let r = 1; r <= ROWS; r++) {
+      const rowVals = [];
+      for (let c = 1; c <= COLS; c++) {
+        if (next[r][c] !== 0) rowVals.push(next[r][c]);
+      }
+      for (let c = 1, i = 0; c <= COLS; c++, i++) {
+        next[r][c] = i < rowVals.length ? rowVals[i] : 0;
+      }
+    }
+  } else if (mode === 'right') {
+    for (let r = 1; r <= ROWS; r++) {
+      const rowVals = [];
+      for (let c = COLS; c >= 1; c--) {
+        if (next[r][c] !== 0) rowVals.push(next[r][c]);
+      }
+      for (let c = COLS, i = 0; c >= 1; c--, i++) {
+        next[r][c] = i < rowVals.length ? rowVals[i] : 0;
+      }
+    }
+  } else if (mode === 'center_v') {
+    const mid = Math.ceil(ROWS / 2); // 5
+    for (let c = 1; c <= COLS; c++) {
+      const top = [];
+      const bot = [];
+      for (let r = mid; r >= 1; r--) if (next[r][c] !== 0) top.push(next[r][c]);
+      for (let r = mid + 1; r <= ROWS; r++) if (next[r][c] !== 0) bot.push(next[r][c]);
+      for (let r = mid, i = 0; r >= 1; r--, i++) next[r][c] = i < top.length ? top[i] : 0;
+      for (let r = mid + 1, i = 0; r <= ROWS; r++, i++) next[r][c] = i < bot.length ? bot[i] : 0;
+    }
+  } else if (mode === 'center_h') {
+    const mid = COLS / 2; // 8
+    for (let r = 1; r <= ROWS; r++) {
+      const left = [];
+      const right = [];
+      for (let c = mid; c >= 1; c--) if (next[r][c] !== 0) left.push(next[r][c]);
+      for (let c = mid + 1; c <= COLS; c++) if (next[r][c] !== 0) right.push(next[r][c]);
+      for (let c = mid, i = 0; c >= 1; c--, i++) next[r][c] = i < left.length ? left[i] : 0;
+      for (let c = mid + 1, i = 0; c <= COLS; c++, i++) next[r][c] = i < right.length ? right[i] : 0;
+    }
+  } else if (mode === 'split_h') {
+    const mid = COLS / 2; // 8
+    for (let r = 1; r <= ROWS; r++) {
+      const left = [];
+      const right = [];
+      for (let c = 1; c <= mid; c++) if (next[r][c] !== 0) left.push(next[r][c]);
+      for (let c = COLS; c >= mid + 1; c--) if (next[r][c] !== 0) right.push(next[r][c]);
+      for (let c = 1, i = 0; c <= mid; c++, i++) next[r][c] = i < left.length ? left[i] : 0;
+      for (let c = COLS, i = 0; c >= mid + 1; c--, i++) next[r][c] = i < right.length ? right[i] : 0;
+    }
+  }
+  return next;
+}
+
+function playSound(audioCtxRef, type) {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    if (!audioCtxRef.current) audioCtxRef.current = new AudioCtx();
+    const ctx = audioCtxRef.current;
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    if (type === 'select') {
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(560, ctx.currentTime);
+      gain.gain.setValueAtTime(0.06, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.06);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.07);
+    } else if (type === 'match') {
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(660, ctx.currentTime);
+      osc.frequency.setValueAtTime(880, ctx.currentTime + 0.06);
+      gain.gain.setValueAtTime(0.09, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.16);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.17);
+    } else if (type === 'wrong') {
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(190, ctx.currentTime);
+      gain.gain.setValueAtTime(0.05, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.12);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.13);
+    }
+  } catch {
+    // ignore audio errors
+  }
+}
+
+export default function PikachuGame() {
+  const [level, setLevel] = useState(1);
+  const [board, setBoard] = useState(() => generateInitialBoard(1));
+  const [shufflesLeft, setShufflesLeft] = useState(10);
+  const [hintsLeft, setHintsLeft] = useState(50);
+  const [score, setScore] = useState(0);
+  const [highScore, setHighScore] = useState(() => {
+    try {
+      return Number(localStorage.getItem(HIGHSCORE_KEY)) || 0;
+    } catch {
+      return 0;
+    }
+  });
+  const [timeLeft, setTimeLeft] = useState(BASE_TIME);
+  const [selected, setSelected] = useState(null);
+  const [matchPath, setMatchPath] = useState(null);
+  const [hintPair, setHintPair] = useState(null);
+  const [paused, setPaused] = useState(false);
+  const [gameOver, setGameOver] = useState(false);
+  const [levelCleared, setLevelCleared] = useState(false);
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [showHighScoreModal, setShowHighScoreModal] = useState(false);
+  const [combo, setCombo] = useState(0);
+  const [flipKey, setFlipKey] = useState(0);
+
+  const audioCtxRef = useRef(null);
+  const lastMatchAtRef = useRef(0);
+
+  useEffect(() => {
+    const t = setInterval(() => setFlipKey((k) => k + 1), 30000);
+    return () => clearInterval(t);
+  }, []);
+
+  useEffect(() => {
+    if (score > highScore) {
+      setHighScore(score);
+      try {
+        localStorage.setItem(HIGHSCORE_KEY, String(score));
+      } catch {
+        // ignore
+      }
+    }
+  }, [score, highScore]);
+
+  useEffect(() => {
+    if (paused || gameOver || levelCleared) return;
+    const timer = setInterval(() => {
+      setTimeLeft((prev) => {
+        if (prev <= 1) {
+          setGameOver(true);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [paused, gameOver, levelCleared]);
+
+  const tileMap = useMemo(() => {
+    const map = new Map();
+    TILE_SET.forEach((t) => map.set(t.id, t));
+    return map;
+  }, []);
+
+  const handleRestartGame = useCallback(() => {
+    setLevel(1);
+    setBoard(generateInitialBoard(1));
+    setShufflesLeft(10);
+    setHintsLeft(50);
+    setScore(0);
+    setTimeLeft(BASE_TIME);
+    setSelected(null);
+    setMatchPath(null);
+    setHintPair(null);
+    setPaused(false);
+    setGameOver(false);
+    setLevelCleared(false);
+    setCombo(0);
+  }, []);
+
+  const handleNextLevel = useCallback(() => {
+    const nextLv = level + 1;
+    setLevel(nextLv);
+    setBoard(generateInitialBoard(nextLv));
+    setShufflesLeft((s) => s + 2);
+    setTimeLeft(Math.max(180, BASE_TIME - (nextLv - 1) * 15));
+    setSelected(null);
+    setMatchPath(null);
+    setHintPair(null);
+    setLevelCleared(false);
+    setCombo(0);
+  }, [level]);
+
+  const handleShuffle = useCallback(() => {
+    if (paused || gameOver || levelCleared || shufflesLeft <= 0) return;
+    setShufflesLeft((s) => s - 1);
+    setBoard((prev) => shuffleExistingTiles(prev));
+    setSelected(null);
+    setHintPair(null);
+  }, [paused, gameOver, levelCleared, shufflesLeft]);
+
+  const handleHint = useCallback(() => {
+    if (paused || gameOver || levelCleared || hintsLeft <= 0) return;
+    const found = findAnyValidPair(board);
+    if (found) {
+      setHintsLeft((h) => h - 1);
+      setHintPair([found[0], found[1]]);
+      setTimeout(() => setHintPair(null), 2200);
+    } else {
+      setBoard((prev) => shuffleExistingTiles(prev));
+    }
+  }, [board, paused, gameOver, levelCleared, hintsLeft]);
+
+  const handleCellClick = (r, c) => {
+    if (paused || gameOver || levelCleared || matchPath) return;
+    const val = board[r][c];
+    if (!val) return;
+
+    if (!selected) {
+      setSelected({ r, c });
+      if (soundEnabled) playSound(audioCtxRef, 'select');
+      return;
+    }
+
+    if (selected.r === r && selected.c === c) {
+      setSelected(null);
+      return;
+    }
+
+    const path = findConnectionPath(board, selected, { r, c });
+    if (path) {
+      if (soundEnabled) playSound(audioCtxRef, 'match');
+      const now = Date.now();
+      const nextCombo = now - lastMatchAtRef.current < 3000 ? combo + 1 : 1;
+      lastMatchAtRef.current = now;
+      setCombo(nextCombo);
+
+      setMatchPath(path);
+      setHintPair(null);
+      setSelected(null);
+
+      const pA = selected;
+      const pB = { r, c };
+
+      setTimeout(() => {
+        setBoard((prev) => {
+          const updated = cloneBoard(prev);
+          updated[pA.r][pA.c] = 0;
+          updated[pB.r][pB.c] = 0;
+          const afterGravity = applyGravity(updated, level);
+          const remaining = countRemainingTiles(afterGravity);
+
+          if (remaining === 0) {
+            setLevelCleared(true);
+            return afterGravity;
+          }
+
+          if (!findAnyValidPair(afterGravity)) {
+            setShufflesLeft((s) => Math.max(0, s - 1));
+            return shuffleExistingTiles(afterGravity);
+          }
+          return afterGravity;
+        });
+
+        setScore((s) => s + 10 + (nextCombo > 1 ? (nextCombo - 1) * 5 : 0));
+        setTimeLeft((t) => Math.min(BASE_TIME, t + 2));
+        setMatchPath(null);
+      }, 220);
+    } else {
+      if (soundEnabled) playSound(audioCtxRef, 'wrong');
+      setSelected({ r, c });
+    }
+  };
+
+  const timePct = Math.max(0, Math.min(100, (timeLeft / BASE_TIME) * 100));
+  const currentMode = LEVEL_MODES[(level - 1) % LEVEL_MODES.length];
+
+  const titleChars = [
+    { char: 'P', highlight: false },
+    { char: 'i', highlight: false },
+    { char: 'k', highlight: false },
+    { char: 'a', highlight: false },
+    { char: 'c', highlight: false },
+    { char: 'h', highlight: false },
+    { char: 'u', highlight: false },
+    { char: '\u00A0', highlight: false },
+    { char: 'C', highlight: true },
+    { char: 'ổ', highlight: true },
+    { char: '\u00A0', highlight: false },
+    { char: 'Đ', highlight: true },
+    { char: 'i', highlight: true },
+    { char: 'ể', highlight: true },
+    { char: 'n', highlight: true },
+  ];
+
+  // SVG path points for match line overlay (on 18x11 padded grid)
+  const svgPoints = useMemo(() => {
+    if (!matchPath) return '';
+    return matchPath.map((pt) => `${pt.c * 100 + 50},${pt.r * 100 + 50}`).join(' ');
+  }, [matchPath]);
+
+  return (
+    <div className="flex flex-col min-h-full bg-gradient-to-b from-[#2B1952] via-[#1C1238] to-[#140D29] text-white pb-6 px-2 sm:px-5">
+      <style>{`
+        @keyframes duchvLetterDrop {
+          0% { opacity: 0; transform: translateY(-14px) rotateX(-80deg) scale(0.9); }
+          65% { opacity: 1; transform: translateY(2px) rotateX(10deg) scale(1.03); }
+          100% { opacity: 1; transform: translateY(0) rotateX(0deg) scale(1); }
+        }
+        .pikachu-letter-drop {
+          display: inline-block;
+          animation: duchvLetterDrop 0.48s cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+      `}</style>
+
+      {/* Top Title + Quick Controls */}
+      <div className="pt-3 pb-2 flex items-center justify-between gap-2 max-w-[860px] w-full mx-auto">
+        <div className="flex items-center gap-2.5">
+          <h1
+            onClick={() => setFlipKey((k) => k + 1)}
+            className="text-base sm:text-xl font-black tracking-tight cursor-pointer select-none flex items-center"
+            style={{ perspective: '420px' }}
+          >
+            {titleChars.map((item, idx) => (
+              <span
+                key={`${flipKey}-${idx}`}
+                style={{ animationDelay: `${idx * 28}ms` }}
+                className={`pikachu-letter-drop ${
+                  item.highlight ? 'text-amber-300' : 'text-white'
+                }`}
+              >
+                {item.char}
+              </span>
+            ))}
+          </h1>
+          <span className="hidden sm:inline-block text-[11px] font-bold px-2 py-0.5 rounded-full bg-indigo-500/20 border border-indigo-400/30 text-indigo-200">
+            {currentMode.name}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <button
+            onClick={() => setPaused((p) => !p)}
+            title={paused ? 'Tiếp tục' : 'Tạm dừng'}
+            className="p-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 transition hover:-translate-y-0.5 cursor-pointer"
+          >
+            {paused ? <Play className="w-4 h-4 text-emerald-300" /> : <Pause className="w-4 h-4" />}
+          </button>
+          <button
+            onClick={() => setSoundEnabled((v) => !v)}
+            title="Âm thanh"
+            className="p-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 transition hover:-translate-y-0.5 cursor-pointer"
+          >
+            {soundEnabled ? (
+              <Volume2 className="w-4 h-4 text-sky-300" />
+            ) : (
+              <VolumeX className="w-4 h-4 text-slate-400" />
+            )}
+          </button>
+          <button
+            onClick={handleRestartGame}
+            title="Chơi lại"
+            className="p-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 transition hover:-translate-y-0.5 cursor-pointer"
+          >
+            <RotateCcw className="w-4 h-4 text-amber-300" />
+          </button>
+        </div>
+      </div>
+
+      {/* 5-Box HUD Bar matching reference image */}
+      <div className="max-w-[660px] w-full mx-auto grid grid-cols-5 gap-2 py-1.5">
+        <div
+          title="Màn hiện tại"
+          className="rounded-xl bg-[#3B2F70]/85 border border-indigo-400/30 py-1.5 px-2 text-center shadow-md"
+        >
+          <div className="text-[9px] uppercase font-bold text-slate-300/80">Màn</div>
+          <div className="text-lg sm:text-2xl font-black text-sky-400 leading-tight">{level}</div>
+        </div>
+
+        <button
+          onClick={handleShuffle}
+          disabled={shufflesLeft <= 0 || paused || gameOver}
+          title="Đảo vị trí"
+          className="rounded-xl bg-[#3B2F70]/85 hover:bg-[#4C3D8F] disabled:opacity-50 border border-indigo-400/30 py-1.5 px-2 text-center shadow-md transition hover:-translate-y-0.5 cursor-pointer"
+        >
+          <div className="text-[9px] uppercase font-bold text-slate-300/80 flex items-center justify-center gap-0.5">
+            <Shuffle className="w-2.5 h-2.5" />
+            <span>Đảo</span>
+          </div>
+          <div className="text-lg sm:text-2xl font-black text-violet-300 leading-tight">
+            {shufflesLeft}
+          </div>
+        </button>
+
+        <div
+          title="Điểm số"
+          className="rounded-xl bg-[#3B2F70]/85 border border-indigo-400/30 py-1.5 px-2 text-center shadow-md"
+        >
+          <div className="text-[9px] uppercase font-bold text-slate-300/80">Điểm</div>
+          <div className="text-lg sm:text-2xl font-black text-amber-400 leading-tight">{score}</div>
+        </div>
+
+        <button
+          onClick={handleHint}
+          disabled={hintsLeft <= 0 || paused || gameOver}
+          title="Gợi ý cặp nối được"
+          className="rounded-xl bg-[#3B2F70]/85 hover:bg-[#4C3D8F] disabled:opacity-50 border border-indigo-400/30 py-1.5 px-2 text-center shadow-md transition hover:-translate-y-0.5 cursor-pointer"
+        >
+          <div className="text-[9px] uppercase font-bold text-slate-300/80 flex items-center justify-center gap-0.5">
+            <Lightbulb className="w-2.5 h-2.5" />
+            <span>Gợi ý</span>
+          </div>
+          <div className="text-lg sm:text-2xl font-black text-emerald-400 leading-tight">
+            {hintsLeft}
+          </div>
+        </button>
+
+        <button
+          onClick={() => setShowHighScoreModal(true)}
+          title="Kỷ lục"
+          className="rounded-xl bg-[#3B2F70]/85 hover:bg-[#4C3D8F] border border-indigo-400/30 py-1.5 px-2 flex flex-col items-center justify-center shadow-md transition hover:-translate-y-0.5 cursor-pointer"
+        >
+          <Trophy className="w-5 h-5 sm:w-6 sm:h-6 text-amber-400" />
+          <span className="text-[10px] font-bold text-amber-200 mt-0.5">{highScore}</span>
+        </button>
+      </div>
+
+      {/* Green Glowing Time Progress Bar */}
+      <div className="max-w-[820px] w-full mx-auto py-2 px-1">
+        <div className="h-2.5 w-full rounded-full bg-slate-900/90 border border-slate-700/80 overflow-hidden">
+          <div
+            className={`h-full rounded-full transition-all duration-500 ${
+              timePct > 35
+                ? 'bg-gradient-to-r from-emerald-400 to-lime-400 shadow-[0_0_12px_rgba(74,222,128,0.75)]'
+                : timePct > 15
+                ? 'bg-gradient-to-r from-amber-400 to-yellow-400 shadow-[0_0_12px_rgba(251,191,36,0.75)]'
+                : 'bg-gradient-to-r from-rose-500 to-red-500 shadow-[0_0_12px_rgba(244,63,94,0.8)]'
+            }`}
+            style={{ width: `${timePct}%` }}
+          />
+        </div>
+      </div>
+
+      {/* 16x9 Board Area */}
+      <div className="relative max-w-[840px] w-full mx-auto flex-1 flex items-center justify-center py-1">
+        <div className="relative w-full p-1.5 sm:p-2.5 rounded-2xl bg-[#0F172A]/65 border border-indigo-400/20 shadow-2xl">
+          {/* Paused Overlay */}
+          {paused && !gameOver && !levelCleared && (
+            <div className="absolute inset-0 z-30 rounded-2xl bg-slate-950/90 backdrop-blur-sm flex flex-col items-center justify-center gap-3">
+              <p className="text-xl font-black text-white">Đang tạm dừng</p>
+              <button
+                onClick={() => setPaused(false)}
+                className="px-6 py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-extrabold text-sm cursor-pointer"
+              >
+                Tiếp tục
+              </button>
+            </div>
+          )}
+
+          {/* Match Connection SVG Overlay */}
+          {matchPath && (
+            <svg
+              viewBox={`0 0 ${(COLS + 2) * 100} ${(ROWS + 2) * 100}`}
+              preserveAspectRatio="none"
+              className="pointer-events-none absolute -inset-2 sm:-inset-3 z-20 w-[calc(100%+16px)] sm:w-[calc(100%+24px)] h-[calc(100%+16px)] sm:h-[calc(100%+24px)]"
+            >
+              <polyline
+                points={svgPoints}
+                fill="none"
+                stroke="#4ADE80"
+                strokeWidth="16"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                style={{ filter: 'drop-shadow(0 0 10px rgba(74,222,128,0.95))' }}
+              />
+            </svg>
+          )}
+
+          {/* Grid 16x9 */}
+          <div
+            className="grid gap-[2px] sm:gap-[3px]"
+            style={{ gridTemplateColumns: `repeat(${COLS}, minmax(0, 1fr))` }}
+          >
+            {Array.from({ length: ROWS }).map((_, rIdx) => {
+              const r = rIdx + 1;
+              return Array.from({ length: COLS }).map((__, cIdx) => {
+                const c = cIdx + 1;
+                const val = board[r][c];
+                if (!val) {
+                  return <div key={`${r}-${c}`} className="aspect-square" />;
+                }
+
+                const tile = tileMap.get(val) || TILE_SET[0];
+                const isSelected = selected?.r === r && selected?.c === c;
+                const isHinted =
+                  hintPair &&
+                  ((hintPair[0].r === r && hintPair[0].c === c) ||
+                    (hintPair[1].r === r && hintPair[1].c === c));
+
+                return (
+                  <button
+                    key={`${r}-${c}`}
+                    onClick={() => handleCellClick(r, c)}
+                    className={`aspect-square rounded-[4px] sm:rounded-[6px] bg-gradient-to-br from-[#FBE6D0] via-[#F4D0B0] to-[#E5B890] flex items-center justify-center p-[2px] sm:p-[3px] select-none transition-all duration-150 cursor-pointer border-t border-l border-[#FFF5EB] border-b-[3px] border-r-[2px] border-b-[#9C6E44] border-r-[#B58559] shadow-sm ${
+                      isSelected
+                        ? '-translate-y-1.5 sm:-translate-y-2 scale-110 ring-2 sm:ring-3 ring-lime-400 shadow-[0_12px_24px_rgba(163,230,53,0.6)] brightness-110 z-20'
+                        : isHinted
+                        ? '-translate-y-1 scale-105 ring-2 sm:ring-3 ring-amber-400 animate-pulse z-10'
+                        : 'hover:-translate-y-0.5 hover:brightness-105 active:scale-95'
+                    }`}
+                  >
+                    <img
+                      src={tile.src}
+                      alt=""
+                      draggable={false}
+                      className="w-full h-full object-contain rounded-[3px] sm:rounded-[4px] pointer-events-none select-none"
+                      style={{ imageRendering: 'pixelated' }}
+                    />
+                  </button>
+                );
+              });
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* Footer */}
+      <footer className="pt-4 pb-1 text-center">
+        <p className="text-[11px] font-medium text-slate-400 tracking-wide">
+          Designed &amp; Developed by <span className="text-slate-200 font-semibold">Duchv</span>
+        </p>
+      </footer>
+
+      {/* Level Cleared Modal */}
+      {levelCleared && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+          <div className="w-full max-w-[340px] rounded-3xl bg-[#1E293B] border border-emerald-400/50 p-6 text-center space-y-4 shadow-2xl">
+            <div className="text-4xl">🏆</div>
+            <div className="space-y-1">
+              <h3 className="text-xl font-black text-emerald-300">Qua màn {level}!</h3>
+              <p className="text-sm text-slate-300">
+                Tổng điểm: <strong className="text-amber-300">{score}</strong>
+              </p>
+            </div>
+            <button
+              onClick={handleNextLevel}
+              className="w-full py-3 rounded-2xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-extrabold text-sm cursor-pointer"
+            >
+              Chơi màn {level + 1}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Game Over Modal */}
+      {gameOver && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+          <div className="w-full max-w-[340px] rounded-3xl bg-[#1E293B] border border-rose-400/50 p-6 text-center space-y-4 shadow-2xl">
+            <div className="text-4xl">⏰</div>
+            <div className="space-y-1">
+              <h3 className="text-xl font-black text-rose-300">Hết giờ!</h3>
+              <p className="text-sm text-slate-300">
+                Màn {level} • Điểm: <strong className="text-amber-300">{score}</strong>
+              </p>
+              <p className="text-xs text-slate-400">Kỷ lục: {highScore}</p>
+            </div>
+            <button
+              onClick={handleRestartGame}
+              className="w-full py-3 rounded-2xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-sm cursor-pointer"
+            >
+              Chơi lại
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* High Score Modal */}
+      {showHighScoreModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+          <div className="w-full max-w-[340px] rounded-3xl bg-[#1E293B] border border-slate-700 p-5 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <h3 className="font-extrabold text-sm text-amber-300 flex items-center gap-1.5">
+                <Trophy className="w-4 h-4" />
+                <span>Kỷ lục Pikachu</span>
+              </h3>
+              <button
+                onClick={() => setShowHighScoreModal(false)}
+                className="p-1.5 rounded-full bg-slate-800 text-slate-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="rounded-2xl bg-slate-900/80 border border-slate-700 p-4 text-center">
+              <div className="text-xs text-slate-400">Điểm cao nhất</div>
+              <div className="text-3xl font-black text-amber-400 mt-1">{highScore}</div>
+            </div>
+            <div className="text-xs text-slate-300 space-y-1">
+              <p>
+                Màn hiện tại: <strong>{level}</strong> ({currentMode.name})
+              </p>
+              <p>Điểm hiện tại: <strong className="text-amber-300">{score}</strong></p>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
