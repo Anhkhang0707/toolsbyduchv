@@ -19,46 +19,65 @@ const NUM_COLORS = {
 };
 
 function Mine3DGraphic({ exploded }) {
+  const spikes = [0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330];
   return (
-    <svg viewBox="0 0 40 40" className={`w-[78%] h-[78%] ${exploded ? 'scale-110' : ''}`}>
+    <svg viewBox="0 0 44 44" className={`w-[86%] h-[86%] overflow-visible ${exploded ? 'scale-115' : ''}`}>
       <defs>
-        <radialGradient id="mineSphereGrad" cx="35%" cy="30%" r="65%">
-          <stop offset="0%" stopColor="#94a3b8" />
-          <stop offset="38%" stopColor="#334155" />
-          <stop offset="85%" stopColor="#0f172a" />
+        <radialGradient id="mineSphere3d" cx="34%" cy="28%" r="68%">
+          <stop offset="0%" stopColor="#cbd5e1" />
+          <stop offset="28%" stopColor="#475569" />
+          <stop offset="70%" stopColor="#0f172a" />
           <stop offset="100%" stopColor="#020617" />
         </radialGradient>
+        <linearGradient id="spikeGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stopColor={exploded ? '#fef08a' : '#94a3b8'} />
+          <stop offset="50%" stopColor={exploded ? '#f97316' : '#334155'} />
+          <stop offset="100%" stopColor="#020617" />
+        </linearGradient>
         <radialGradient id="blastFireGrad" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#fef9c3" />
-          <stop offset="45%" stopColor="#f97316" />
+          <stop offset="0%" stopColor="#ffffff" />
+          <stop offset="30%" stopColor="#fde047" />
+          <stop offset="65%" stopColor="#f97316" />
           <stop offset="100%" stopColor="#dc2626" stopOpacity="0" />
         </radialGradient>
       </defs>
 
-      {exploded && <circle cx="20" cy="20" r="19" fill="url(#blastFireGrad)" />}
+      {exploded && <circle cx="22" cy="22" r="22" fill="url(#blastFireGrad)" />}
 
-      {/* 3D Drop Shadow */}
-      <ellipse cx="21" cy="31" rx="10" ry="3.5" fill="rgba(0,0,0,0.45)" />
+      {/* Shadow */}
+      <ellipse cx="23" cy="35.5" rx="11" ry="3.6" fill="rgba(0,0,0,0.5)" />
 
-      {/* Metal Spikes */}
-      <g stroke={exploded ? '#fef08a' : '#1e293b'} strokeWidth="3.2" strokeLinecap="round">
-        <line x1="20" y1="4" x2="20" y2="36" />
-        <line x1="4" y1="20" x2="36" y2="20" />
-        <line x1="8.5" y1="8.5" x2="31.5" y2="31.5" />
-        <line x1="31.5" y1="8.5" x2="8.5" y2="31.5" />
-      </g>
+      {/* 12 Sharp 3D Naval Mine Spikes */}
+      {spikes.map((deg) => (
+        <g key={deg} transform={`rotate(${deg} 22 22)`}>
+          <polygon
+            points="20.2,11 22,2.2 23.8,11"
+            fill="url(#spikeGrad)"
+            stroke={exploded ? '#fef9c3' : '#1e293b'}
+            strokeWidth="0.6"
+          />
+          <circle cx="22" cy="2.6" r="1.05" fill={exploded ? '#ffffff' : '#e2e8f0'} />
+        </g>
+      ))}
 
-      {/* Main 3D Metallic Sphere */}
+      {/* Main 3D Metallic Hull */}
       <circle
-        cx="20"
-        cy="20"
-        r="10.2"
-        fill="url(#mineSphereGrad)"
-        stroke={exploded ? '#fde047' : '#475569'}
+        cx="22"
+        cy="22"
+        r="11.2"
+        fill="url(#mineSphere3d)"
+        stroke={exploded ? '#fde047' : '#64748b'}
         strokeWidth="1.2"
       />
-      {/* Specular Highlight */}
-      <ellipse cx="16.2" cy="15.8" rx="3.2" ry="2.2" transform="rotate(-25 16.2 15.8)" fill="#ffffff" opacity="0.85" />
+      {/* Equatorial Rivet Band */}
+      <ellipse cx="22" cy="22" rx="10.8" ry="3.2" fill="none" stroke="rgba(148,163,184,0.35)" strokeWidth="1" />
+      <circle cx="16" cy="23.8" r="0.9" fill="#94a3b8" />
+      <circle cx="22" cy="25" r="0.9" fill="#94a3b8" />
+      <circle cx="28" cy="23.8" r="0.9" fill="#94a3b8" />
+
+      {/* Specular Gloss & Danger Core */}
+      <ellipse cx="17.5" cy="17.2" rx="3.8" ry="2.3" transform="rotate(-28 17.5 17.2)" fill="#ffffff" opacity="0.88" />
+      <circle cx="24" cy="20.5" r="2.2" fill={exploded ? '#fef08a' : '#ef4444'} opacity={exploded ? 1 : 0.78} />
     </svg>
   );
 }
@@ -150,15 +169,41 @@ function revealFlood(grid, rows, cols, startR, startC) {
   return next;
 }
 
+const MINE_SAVE_KEY = 'duchv_minesweeper_save_v1';
+
+function loadSavedMines() {
+  try {
+    const raw = localStorage.getItem(MINE_SAVE_KEY);
+    if (!raw) return null;
+    const p = JSON.parse(raw);
+    if (!p?.levelId || !Array.isArray(p.grid)) return null;
+    return p;
+  } catch {
+    return null;
+  }
+}
+
 export default function MinesweeperGame() {
-  const [levelId, setLevelId] = useState('easy');
+  const saved = React.useMemo(() => loadSavedMines(), []);
+  const [levelId, setLevelId] = useState(() => saved?.levelId || 'easy');
   const level = LEVELS.find((l) => l.id === levelId) || LEVELS[0];
-  const [grid, setGrid] = useState(() => createEmptyGrid(level.rows, level.cols));
-  const [firstClick, setFirstClick] = useState(true);
+  const [grid, setGrid] = useState(() => saved?.grid || createEmptyGrid(level.rows, level.cols));
+  const [firstClick, setFirstClick] = useState(() => (saved ? !!saved.firstClick : true));
   const [flagMode, setFlagMode] = useState(false);
-  const [status, setStatus] = useState('playing');
-  const [seconds, setSeconds] = useState(0);
+  const [status, setStatus] = useState(() => saved?.status || 'playing');
+  const [seconds, setSeconds] = useState(() => saved?.seconds || 0);
   const [flipKey, setFlipKey] = useState(0);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        MINE_SAVE_KEY,
+        JSON.stringify({ levelId, grid, firstClick, status, seconds })
+      );
+    } catch {
+      // ignore
+    }
+  }, [levelId, grid, firstClick, status, seconds]);
 
   useEffect(() => {
     const t = setInterval(() => setFlipKey((k) => k + 1), 30000);
@@ -362,7 +407,7 @@ export default function MinesweeperGame() {
 
       {/* 3D Board */}
       <div
-        className={`mt-3 rounded-2xl bg-gradient-to-b from-slate-800 via-slate-900 to-slate-950 border-2 border-slate-600/80 p-2.5 shadow-[0_16px_34px_rgba(0,0,0,0.65),inset_0_2px_4px_rgba(255,255,255,0.1)] ${
+        className={`mt-3 rounded-2xl bg-gradient-to-b from-slate-800 via-slate-900 to-slate-950 border-2 border-slate-600/80 p-2.5 shadow-[0_16px_34px_rgba(0,0,0,0.65),inset_0_2px_4px_rgba(255,255,255,0.1)] w-full max-w-[560px] mx-auto ${
           status === 'lost' ? 'mine-board-shake' : ''
         }`}
       >

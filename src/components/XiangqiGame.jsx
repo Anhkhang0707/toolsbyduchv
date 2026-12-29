@@ -359,19 +359,56 @@ function pickBestAIMove(board, levelId = 'normal') {
   return bestMoves[Math.floor(Math.random() * bestMoves.length)];
 }
 
+const XQ_SAVE_KEY = 'duchv_xiangqi_save_v1';
+
+function loadSavedXiangqi() {
+  try {
+    const raw = localStorage.getItem(XQ_SAVE_KEY);
+    if (!raw) return null;
+    const p = JSON.parse(raw);
+    if (!Array.isArray(p?.board) || p.board.length !== 10) return null;
+    return p;
+  } catch {
+    return null;
+  }
+}
+
 export default function XiangqiGame() {
-  const [board, setBoard] = useState(() => createInitialBoard());
-  const [turn, setTurn] = useState('r'); // 'r' (Red bottom) | 'b' (Black top)
-  const [vsAI, setVsAI] = useState(true);
-  const [aiLevel, setAiLevel] = useState('normal');
+  const saved = useMemo(() => loadSavedXiangqi(), []);
+  const [board, setBoard] = useState(() => saved?.board || createInitialBoard());
+  const [turn, setTurn] = useState(() => saved?.turn || 'r'); // 'r' (Red bottom) | 'b' (Black top)
+  const [vsAI, setVsAI] = useState(() => (saved ? !!saved.vsAI : true));
+  const [aiLevel, setAiLevel] = useState(() => saved?.aiLevel || 'normal');
   const [selected, setSelected] = useState(null);
-  const [lastMove, setLastMove] = useState(null);
-  const [history, setHistory] = useState([]);
-  const [winner, setWinner] = useState(null);
-  const [timeoutReason, setTimeoutReason] = useState(false);
-  const [timeLimit, setTimeLimit] = useState(300);
-  const [clocks, setClocks] = useState({ r: 300, b: 300 });
+  const [lastMove, setLastMove] = useState(() => saved?.lastMove || null);
+  const [history, setHistory] = useState(() => saved?.history || []);
+  const [winner, setWinner] = useState(() => saved?.winner || null);
+  const [timeoutReason, setTimeoutReason] = useState(() => !!saved?.timeoutReason);
+  const [timeLimit, setTimeLimit] = useState(() => saved?.timeLimit ?? 300);
+  const [clocks, setClocks] = useState(() => saved?.clocks || { r: 300, b: 300 });
   const [flipKey, setFlipKey] = useState(0);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        XQ_SAVE_KEY,
+        JSON.stringify({
+          board,
+          turn,
+          vsAI,
+          aiLevel,
+          lastMove,
+          history: history.slice(-30),
+          winner,
+          timeoutReason,
+          timeLimit,
+          clocks,
+        })
+      );
+    } catch {
+      // ignore
+    }
+  }, [board, turn, vsAI, aiLevel, lastMove, history, winner, timeoutReason, timeLimit, clocks]);
 
   useEffect(() => {
     const t = setInterval(() => setFlipKey((k) => k + 1), 30000);
@@ -643,7 +680,7 @@ export default function XiangqiGame() {
       )}
 
       {/* Wooden 9x10 Xiangqi Board */}
-      <div className="mt-3 relative rounded-2xl p-2 sm:p-3 bg-gradient-to-br from-[#DFB783] via-[#D4A66A] to-[#C28E4E] border-2 border-[#7A5127] shadow-2xl select-none">
+      <div className="mt-3 relative rounded-2xl p-2 sm:p-3 bg-gradient-to-br from-[#DFB783] via-[#D4A66A] to-[#C28E4E] border-2 border-[#7A5127] shadow-2xl select-none w-full max-w-[540px] mx-auto">
         <div className="relative aspect-[9/10] w-full">
           {/* SVG Board Lines */}
           <svg viewBox="0 0 900 1000" className="absolute inset-0 w-full h-full pointer-events-none">

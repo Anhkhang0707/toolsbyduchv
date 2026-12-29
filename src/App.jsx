@@ -15,6 +15,8 @@ import ChessGame from './components/ChessGame';
 import XiangqiGame from './components/XiangqiGame';
 import CaroGame from './components/CaroGame';
 import SokobanGame from './components/SokobanGame';
+import HashiGame from './components/HashiGame';
+import AppleWormGame from './components/AppleWormGame';
 import { DEFAULT_CONTACTS, INITIAL_SESSIONS } from './data/templates';
 import { formatVietnamDateWithWeekday, getVietnamDateISO } from './utils/splitLogic';
 import { normalizeMemberKey } from './utils/qrStorage';
@@ -183,20 +185,32 @@ export default function App() {
   };
 
   const isPortal = currentApp === 'portal';
-  const isWideApp = currentApp === 'scoreboard' || currentApp === 'pikachu';
+  const GAME_IDS = new Set([
+    'pikachu',
+    'sudoku',
+    'game2048',
+    'minesweeper',
+    'chess',
+    'xiangqi',
+    'caro',
+    'sokoban',
+    'hashi',
+    'appleworm',
+  ]);
+  const isWideApp = currentApp === 'scoreboard' || GAME_IDS.has(currentApp);
 
   return (
     <div
       className={`min-h-screen bg-[#060911] flex justify-center ${
-        isWideApp || isPortal ? 'sm:py-0 sm:px-0 md:py-4 md:px-4' : 'sm:py-6 sm:px-4'
+        isWideApp || isPortal ? 'sm:py-0 sm:px-0 md:py-3 md:px-4' : 'sm:py-6 sm:px-4'
       }`}
     >
-      {/* Responsive Container: Mobile 1-col / Desktop wide grid for Portal */}
+      {/* Responsive Container: Mobile 1-col / Desktop wide full-fit for Portal & Games */}
       <div
         className={`w-full min-h-screen bg-[#0F172A] flex flex-col relative overflow-x-hidden ${
-          isPortal
-            ? 'max-w-[440px] md:max-w-6xl md:min-h-[calc(100vh-2rem)] md:rounded-[28px] md:border md:border-slate-800/90 md:shadow-[0_20px_80px_rgba(0,0,0,0.75)]'
-            : isWideApp
+          isPortal || GAME_IDS.has(currentApp)
+            ? 'max-w-[440px] md:max-w-[96vw] xl:max-w-7xl md:min-h-[calc(100vh-1.5rem)] md:rounded-[24px] md:border md:border-slate-800/90 md:shadow-[0_20px_80px_rgba(0,0,0,0.75)]'
+            : currentApp === 'scoreboard'
             ? 'max-w-[960px] sm:min-h-screen md:rounded-[28px] md:border md:border-slate-800/90'
             : 'max-w-[440px] md:max-w-[520px] sm:min-h-[820px] sm:rounded-[36px] sm:border sm:border-slate-800/90 sm:shadow-[0_20px_80px_rgba(0,0,0,0.75)]'
         }`}
@@ -239,14 +253,16 @@ export default function App() {
                 <option value="scoreboard">🏆 Bảng Tỷ Số</option>
                 <option value="cardscore">🃏 Tính Điểm Bài</option>
                 <option value="decision">🎯 Vòng Quay May Mắn</option>
-                <option value="pikachu">⚡ Pikachu Cổ Điển</option>
-                <option value="sudoku">🔢 Sudoku Pro</option>
-                <option value="game2048">🟨 Game 2048</option>
+                <option value="pikachu">⚡ Pikachu</option>
+                <option value="sudoku">🔢 Sudoku</option>
+                <option value="game2048">🟨 2048</option>
                 <option value="minesweeper">💣 Dò Mìn</option>
                 <option value="chess">♟️ Cờ Vua</option>
                 <option value="xiangqi">🏮 Cờ Tướng</option>
-                <option value="caro">⭕ Cờ Caro Vô Hạn</option>
-                <option value="sokoban">📦 Đẩy Thùng Sokoban</option>
+                <option value="caro">⭕ Cờ Caro</option>
+                <option value="sokoban">📦 Sokoban</option>
+                <option value="hashi">🌉 Hashiwokakero</option>
+                <option value="appleworm">🍎 Sâu Ăn Táo</option>
               </select>
             </div>
           </div>
@@ -281,6 +297,10 @@ export default function App() {
         {currentApp === 'caro' && <CaroGame />}
 
         {currentApp === 'sokoban' && <SokobanGame />}
+
+        {currentApp === 'hashi' && <HashiGame />}
+
+        {currentApp === 'appleworm' && <AppleWormGame />}
 
         {currentApp === 'scoreboard' && (
           <div className="flex-1 flex flex-col min-h-[calc(100dvh-44px)]">

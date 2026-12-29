@@ -386,20 +386,57 @@ function pickBestAIMove(board, levelId = 'normal') {
   return bestMoves[Math.floor(Math.random() * bestMoves.length)];
 }
 
+const CHESS_SAVE_KEY = 'duchv_chess_save_v1';
+
+function loadSavedChess() {
+  try {
+    const raw = localStorage.getItem(CHESS_SAVE_KEY);
+    if (!raw) return null;
+    const p = JSON.parse(raw);
+    if (!Array.isArray(p?.board) || p.board.length !== 8) return null;
+    return p;
+  } catch {
+    return null;
+  }
+}
+
 export default function ChessGame() {
-  const [board, setBoard] = useState(() => createInitialChessBoard());
-  const [turn, setTurn] = useState('w');
-  const [vsAI, setVsAI] = useState(true);
-  const [aiLevel, setAiLevel] = useState('normal');
+  const saved = useMemo(() => loadSavedChess(), []);
+  const [board, setBoard] = useState(() => saved?.board || createInitialChessBoard());
+  const [turn, setTurn] = useState(() => saved?.turn || 'w');
+  const [vsAI, setVsAI] = useState(() => (saved ? !!saved.vsAI : true));
+  const [aiLevel, setAiLevel] = useState(() => saved?.aiLevel || 'normal');
   const [selected, setSelected] = useState(null);
-  const [lastMove, setLastMove] = useState(null);
+  const [lastMove, setLastMove] = useState(() => saved?.lastMove || null);
   const [moveSeq, setMoveSeq] = useState(0);
-  const [history, setHistory] = useState([]);
-  const [result, setResult] = useState(null);
-  const [timeoutReason, setTimeoutReason] = useState(false);
-  const [timeLimit, setTimeLimit] = useState(300);
-  const [clocks, setClocks] = useState({ w: 300, b: 300 });
+  const [history, setHistory] = useState(() => saved?.history || []);
+  const [result, setResult] = useState(() => saved?.result || null);
+  const [timeoutReason, setTimeoutReason] = useState(() => !!saved?.timeoutReason);
+  const [timeLimit, setTimeLimit] = useState(() => saved?.timeLimit ?? 300);
+  const [clocks, setClocks] = useState(() => saved?.clocks || { w: 300, b: 300 });
   const [flipKey, setFlipKey] = useState(0);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        CHESS_SAVE_KEY,
+        JSON.stringify({
+          board,
+          turn,
+          vsAI,
+          aiLevel,
+          lastMove,
+          history: history.slice(-30),
+          result,
+          timeoutReason,
+          timeLimit,
+          clocks,
+        })
+      );
+    } catch {
+      // ignore
+    }
+  }, [board, turn, vsAI, aiLevel, lastMove, history, result, timeoutReason, timeLimit, clocks]);
 
   useEffect(() => {
     const t = setInterval(() => setFlipKey((k) => k + 1), 30000);
@@ -685,7 +722,7 @@ export default function ChessGame() {
       )}
 
       {/* 8x8 3D Wooden Chessboard */}
-      <div className="mt-3 p-2 rounded-2xl bg-gradient-to-b from-[#6B482B] to-[#4A2F1B] border-t border-[#9C724D] border-b-[6px] border-[#2E1B0E] shadow-[0_18px_40px_rgba(0,0,0,0.65)]">
+      <div className="mt-3 p-2 rounded-2xl bg-gradient-to-b from-[#6B482B] to-[#4A2F1B] border-t border-[#9C724D] border-b-[6px] border-[#2E1B0E] shadow-[0_18px_40px_rgba(0,0,0,0.65)] w-full max-w-[540px] mx-auto">
         <div className="rounded-lg overflow-hidden border border-[#3E2716] shadow-inner">
           <div className="grid grid-cols-8">
             {board.map((row, r) =>

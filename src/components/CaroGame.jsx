@@ -250,20 +250,59 @@ function pickCaroAIMove(cells, levelId) {
   return bestMoves[Math.floor(Math.random() * bestMoves.length)];
 }
 
+const CARO_SAVE_KEY = 'duchv_caro_save_v1';
+
+function loadSavedCaro() {
+  try {
+    const raw = localStorage.getItem(CARO_SAVE_KEY);
+    if (!raw) return null;
+    const p = JSON.parse(raw);
+    if (!p?.cells || !Array.isArray(p?.history)) return null;
+    return p;
+  } catch {
+    return null;
+  }
+}
+
 export default function CaroGame() {
-  const [cells, setCells] = useState({}); // { "r,c": "X" | "O" }
-  const [turn, setTurn] = useState('X');
-  const [vsAI, setVsAI] = useState(true);
-  const [aiLevel, setAiLevel] = useState('hard');
-  const [blockTwoEnds, setBlockTwoEnds] = useState(false);
-  const [history, setHistory] = useState([]);
-  const [winLine, setWinLine] = useState(null);
-  const [winner, setWinner] = useState(null);
-  const [timeoutReason, setTimeoutReason] = useState(false);
-  const [timeLimit, setTimeLimit] = useState(300);
-  const [clocks, setClocks] = useState({ X: 300, O: 300 });
-  const [viewOffset, setViewOffset] = useState({ r: 0, c: 0 }); // top-left of 15x15 viewport
+  const saved = React.useMemo(() => loadSavedCaro(), []);
+  const [cells, setCells] = useState(() => saved?.cells || {}); // { "r,c": "X" | "O" }
+  const [turn, setTurn] = useState(() => saved?.turn || 'X');
+  const [vsAI, setVsAI] = useState(() => (saved ? !!saved.vsAI : true));
+  const [aiLevel, setAiLevel] = useState(() => saved?.aiLevel || 'hard');
+  const [blockTwoEnds, setBlockTwoEnds] = useState(() => !!saved?.blockTwoEnds);
+  const [history, setHistory] = useState(() => saved?.history || []);
+  const [winLine, setWinLine] = useState(() => saved?.winLine || null);
+  const [winner, setWinner] = useState(() => saved?.winner || null);
+  const [timeoutReason, setTimeoutReason] = useState(() => !!saved?.timeoutReason);
+  const [timeLimit, setTimeLimit] = useState(() => saved?.timeLimit ?? 300);
+  const [clocks, setClocks] = useState(() => saved?.clocks || { X: 300, O: 300 });
+  const [viewOffset, setViewOffset] = useState(() => saved?.viewOffset || { r: 0, c: 0 }); // top-left of 15x15 viewport
   const [flipKey, setFlipKey] = useState(0);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        CARO_SAVE_KEY,
+        JSON.stringify({
+          cells,
+          turn,
+          vsAI,
+          aiLevel,
+          blockTwoEnds,
+          history,
+          winLine,
+          winner,
+          timeoutReason,
+          timeLimit,
+          clocks,
+          viewOffset,
+        })
+      );
+    } catch {
+      // ignore
+    }
+  }, [cells, turn, vsAI, aiLevel, blockTwoEnds, history, winLine, winner, timeoutReason, timeLimit, clocks, viewOffset]);
 
   const dragRef = useRef(null);
   const movedDuringDragRef = useRef(false);
@@ -616,7 +655,7 @@ export default function CaroGame() {
           dragRef.current = null;
           movedDuringDragRef.current = false;
         }}
-        className="mt-2 rounded-2xl bg-[#162033] border-2 border-slate-700 p-1.5 shadow-2xl touch-none select-none"
+        className="mt-2 rounded-2xl bg-[#162033] border-2 border-slate-700 p-1.5 shadow-2xl touch-none select-none w-full max-w-[560px] mx-auto"
       >
         <div
           className="grid bg-slate-700/50 gap-[1px]"

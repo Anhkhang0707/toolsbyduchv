@@ -2,6 +2,19 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { RotateCcw, Lightbulb, Pencil, Eraser, Check, Trophy } from 'lucide-react';
 
 const BEST_TIME_KEY = 'duchv_sudoku_best_v1';
+const SAVE_KEY = 'duchv_sudoku_save_v1';
+
+function loadSavedSudoku() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed?.gameData?.puzzle || !parsed?.board) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
 
 const DIFFICULTIES = [
   { id: 'easy', label: 'Dễ', removeCount: 36 },
@@ -69,18 +82,24 @@ function formatDuration(sec) {
 }
 
 export default function SudokuGame() {
-  const [difficulty, setDifficulty] = useState('easy');
-  const [gameData, setGameData] = useState(() => createPuzzle(36));
-  const [board, setBoard] = useState(() => gameData.puzzle.map((r) => [...r]));
-  const [notes, setNotes] = useState(() =>
-    Array.from({ length: 9 }, () => Array.from({ length: 9 }, () => new Set()))
+  const initialSave = useMemo(() => loadSavedSudoku(), []);
+  const [difficulty, setDifficulty] = useState(() => initialSave?.difficulty || 'easy');
+  const [gameData, setGameData] = useState(() => initialSave?.gameData || createPuzzle(36));
+  const [board, setBoard] = useState(
+    () => initialSave?.board || gameData.puzzle.map((r) => [...r])
   );
+  const [notes, setNotes] = useState(() => {
+    if (Array.isArray(initialSave?.notes)) {
+      return initialSave.notes.map((row) => row.map((arr) => new Set(arr)));
+    }
+    return Array.from({ length: 9 }, () => Array.from({ length: 9 }, () => new Set()));
+  });
   const [selected, setSelected] = useState(null); // [r, c]
   const [noteMode, setNoteMode] = useState(false);
-  const [mistakes, setMistakes] = useState(0);
-  const [hintsUsed, setHintsUsed] = useState(0);
-  const [seconds, setSeconds] = useState(0);
-  const [won, setWon] = useState(false);
+  const [mistakes, setMistakes] = useState(() => initialSave?.mistakes || 0);
+  const [hintsUsed, setHintsUsed] = useState(() => initialSave?.hintsUsed || 0);
+  const [seconds, setSeconds] = useState(() => initialSave?.seconds || 0);
+  const [won, setWon] = useState(() => !!initialSave?.won);
   const [bestTimes, setBestTimes] = useState(() => {
     try {
       return JSON.parse(localStorage.getItem(BEST_TIME_KEY)) || {};
@@ -89,6 +108,26 @@ export default function SudokuGame() {
     }
   });
   const [flipKey, setFlipKey] = useState(0);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        SAVE_KEY,
+        JSON.stringify({
+          difficulty,
+          gameData,
+          board,
+          notes: notes.map((row) => row.map((s) => Array.from(s))),
+          mistakes,
+          hintsUsed,
+          seconds,
+          won,
+        })
+      );
+    } catch {
+      // ignore
+    }
+  }, [difficulty, gameData, board, notes, mistakes, hintsUsed, seconds, won]);
 
   useEffect(() => {
     const t = setInterval(() => setFlipKey((k) => k + 1), 30000);
@@ -192,6 +231,34 @@ export default function SudokuGame() {
 
   const selectedVal = selected ? board[selected[0]][selected[1]] : 0;
 
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return;
+      if (e.key >= '1' && e.key <= '9') {
+        e.preventDefault();
+        handleNumberInput(Number(e.key));
+      } else if (e.key === 'Backspace' || e.key === 'Delete' || e.key === '0') {
+        e.preventDefault();
+        handleNumberInput(0);
+      } else if (e.key === 'n' || e.key === 'N') {
+        e.preventDefault();
+        setNoteMode((v) => !v);
+      } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        e.preventDefault();
+        setSelected((prev) => {
+          if (!prev) return [0, 0];
+          const [r, c] = prev;
+          if (e.key === 'ArrowUp') return [Math.max(0, r - 1), c];
+          if (e.key === 'ArrowDown') return [Math.min(8, r + 1), c];
+          if (e.key === 'ArrowLeft') return [r, Math.max(0, c - 1)];
+          return [r, Math.min(8, c + 1)];
+        });
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
+
   const remainingCounts = useMemo(() => {
     const counts = Array(10).fill(9);
     for (let r = 0; r < 9; r++) {
@@ -281,131 +348,135 @@ export default function SudokuGame() {
         </button>
       </div>
 
-      {/* 9x9 Grid */}
-      <div className="mt-3 rounded-2xl bg-slate-900/90 border-2 border-slate-600 overflow-hidden shadow-xl">
-        <div className="grid grid-cols-9">
-          {board.map((row, r) =>
-            row.map((val, c) => {
-              const isGiven = gameData.puzzle[r][c] !== 0;
-              const isSelected = selected && selected[0] === r && selected[1] === c;
-              const isRelated =
-                selected &&
-                !isSelected &&
-                (selected[0] === r ||
-                  selected[1] === c ||
-                  (Math.floor(selected[0] / 3) === Math.floor(r / 3) &&
-                    Math.floor(selected[1] / 3) === Math.floor(c / 3)));
-              const isSameNum = selectedVal !== 0 && val === selectedVal && !isSelected;
-              const isWrong = !isGiven && val !== 0 && val !== gameData.solution[r][c];
-              const cellNotes = notes[r][c];
+      {/* Main Responsive Layout: 1-col mobile, 2-col full laptop */}
+      <div className="pt-3 md:grid md:grid-cols-[minmax(0,500px)_280px] md:items-start md:justify-center md:gap-6">
+        {/* 9x9 Grid */}
+        <div className="rounded-2xl bg-slate-900/90 border-2 border-slate-600 overflow-hidden shadow-xl">
+          <div className="grid grid-cols-9">
+            {board.map((row, r) =>
+              row.map((val, c) => {
+                const isGiven = gameData.puzzle[r][c] !== 0;
+                const isSelected = selected && selected[0] === r && selected[1] === c;
+                const isRelated =
+                  selected &&
+                  !isSelected &&
+                  (selected[0] === r ||
+                    selected[1] === c ||
+                    (Math.floor(selected[0] / 3) === Math.floor(r / 3) &&
+                      Math.floor(selected[1] / 3) === Math.floor(c / 3)));
+                const isSameNum = selectedVal !== 0 && val === selectedVal && !isSelected;
+                const isWrong = !isGiven && val !== 0 && val !== gameData.solution[r][c];
+                const cellNotes = notes[r][c];
 
-              const borderRight =
-                c === 2 || c === 5
-                  ? 'border-r-2 border-r-slate-500'
-                  : c < 8
-                  ? 'border-r border-r-slate-800'
-                  : '';
-              const borderBottom =
-                r === 2 || r === 5
-                  ? 'border-b-2 border-b-slate-500'
-                  : r < 8
-                  ? 'border-b border-b-slate-800'
-                  : '';
+                const borderRight =
+                  c === 2 || c === 5
+                    ? 'border-r-2 border-r-slate-500'
+                    : c < 8
+                    ? 'border-r border-r-slate-800'
+                    : '';
+                const borderBottom =
+                  r === 2 || r === 5
+                    ? 'border-b-2 border-b-slate-500'
+                    : r < 8
+                    ? 'border-b border-b-slate-800'
+                    : '';
 
-              return (
-                <button
-                  key={`${r}-${c}`}
-                  onClick={() => setSelected([r, c])}
-                  className={`aspect-square flex items-center justify-center relative select-none cursor-pointer transition-colors ${borderRight} ${borderBottom} ${
-                    isSelected
-                      ? 'bg-cyan-500/35 ring-2 ring-inset ring-cyan-300'
-                      : isWrong
-                      ? 'bg-rose-500/25'
-                      : isSameNum
-                      ? 'bg-cyan-500/20'
-                      : isRelated
-                      ? 'bg-slate-800/80'
-                      : 'bg-slate-900/60 hover:bg-slate-800/60'
-                  }`}
-                >
-                  {val !== 0 ? (
-                    <span
-                      className={`text-base sm:text-lg font-extrabold ${
-                        isWrong
-                          ? 'text-rose-400'
-                          : isGiven
-                          ? 'text-white'
-                          : 'text-cyan-300'
-                      }`}
-                    >
-                      {val}
-                    </span>
-                  ) : cellNotes.size > 0 ? (
-                    <div className="grid grid-cols-3 grid-rows-3 w-full h-full p-0.5 text-[7px] sm:text-[8px] font-bold text-slate-400 leading-none place-items-center">
-                      {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => (
-                        <span key={n}>{cellNotes.has(n) ? n : ''}</span>
-                      ))}
-                    </div>
-                  ) : null}
-                </button>
-              );
-            })
-          )}
+                return (
+                  <button
+                    key={`${r}-${c}`}
+                    onClick={() => setSelected([r, c])}
+                    className={`aspect-square flex items-center justify-center relative select-none cursor-pointer transition-colors ${borderRight} ${borderBottom} ${
+                      isSelected
+                        ? 'bg-cyan-500/35 ring-2 ring-inset ring-cyan-300'
+                        : isWrong
+                        ? 'bg-rose-500/25'
+                        : isSameNum
+                        ? 'bg-cyan-500/20'
+                        : isRelated
+                        ? 'bg-slate-800/80'
+                        : 'bg-slate-900/60 hover:bg-slate-800/60'
+                    }`}
+                  >
+                    {val !== 0 ? (
+                      <span
+                        className={`text-base sm:text-xl font-extrabold ${
+                          isWrong
+                            ? 'text-rose-400'
+                            : isGiven
+                            ? 'text-white'
+                            : 'text-cyan-300'
+                        }`}
+                      >
+                        {val}
+                      </span>
+                    ) : cellNotes.size > 0 ? (
+                      <div className="grid grid-cols-3 grid-rows-3 w-full h-full p-0.5 text-[7px] sm:text-[9px] font-bold text-slate-400 leading-none place-items-center">
+                        {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => (
+                          <span key={n}>{cellNotes.has(n) ? n : ''}</span>
+                        ))}
+                      </div>
+                    ) : null}
+                  </button>
+                );
+              })
+            )}
+          </div>
         </div>
-      </div>
 
-      {/* Controls */}
-      <div className="grid grid-cols-3 gap-2 pt-3">
-        <button
-          onClick={() => setNoteMode((v) => !v)}
-          className={`py-2.5 rounded-xl text-xs font-bold border flex items-center justify-center gap-1.5 cursor-pointer transition hover:-translate-y-0.5 ${
-            noteMode
-              ? 'bg-amber-400/20 border-amber-400 text-amber-300'
-              : 'bg-slate-800/80 border-slate-700 text-slate-300'
-          }`}
-        >
-          <Pencil className="w-3.5 h-3.5" />
-          <span>Ghi chú {noteMode ? 'Bật' : 'Tắt'}</span>
-        </button>
-
-        <button
-          onClick={() => handleNumberInput(0)}
-          className="py-2.5 rounded-xl text-xs font-bold bg-slate-800/80 hover:bg-slate-700 border border-slate-700 text-slate-300 flex items-center justify-center gap-1.5 cursor-pointer transition hover:-translate-y-0.5"
-        >
-          <Eraser className="w-3.5 h-3.5" />
-          <span>Xóa ô</span>
-        </button>
-
-        <button
-          onClick={handleHint}
-          className="py-2.5 rounded-xl text-xs font-bold bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/40 text-emerald-300 flex items-center justify-center gap-1.5 cursor-pointer transition hover:-translate-y-0.5"
-        >
-          <Lightbulb className="w-3.5 h-3.5" />
-          <span>Gợi ý ({hintsUsed})</span>
-        </button>
-      </div>
-
-      {/* Number Pad 1-9 */}
-      <div className="grid grid-cols-9 gap-1.5 pt-3">
-        {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((num) => {
-          const done = remainingCounts[num] <= 0;
-          return (
+        {/* Right Column on Laptop: Controls + Number Pad */}
+        <div className="space-y-3 pt-3 md:pt-0">
+          <div className="grid grid-cols-3 gap-2">
             <button
-              key={num}
-              onClick={() => handleNumberInput(num)}
-              className={`py-2.5 rounded-xl border font-black text-base flex flex-col items-center justify-center transition hover:-translate-y-0.5 cursor-pointer ${
-                done
-                  ? 'bg-slate-900/50 border-slate-800 text-slate-600'
-                  : 'bg-slate-800 hover:bg-cyan-500/20 border-slate-700 hover:border-cyan-400/60 text-white'
+              onClick={() => setNoteMode((v) => !v)}
+              className={`py-2.5 rounded-xl text-xs font-bold border flex items-center justify-center gap-1.5 cursor-pointer transition hover:-translate-y-0.5 ${
+                noteMode
+                  ? 'bg-amber-400/20 border-amber-400 text-amber-300'
+                  : 'bg-slate-800/80 border-slate-700 text-slate-300'
               }`}
             >
-              <span>{num}</span>
-              <span className="text-[9px] font-semibold text-slate-400">
-                {Math.max(0, remainingCounts[num])}
-              </span>
+              <Pencil className="w-3.5 h-3.5" />
+              <span>Ghi chú {noteMode ? 'Bật' : 'Tắt'}</span>
             </button>
-          );
-        })}
+
+            <button
+              onClick={() => handleNumberInput(0)}
+              className="py-2.5 rounded-xl text-xs font-bold bg-slate-800/80 hover:bg-slate-700 border border-slate-700 text-slate-300 flex items-center justify-center gap-1.5 cursor-pointer transition hover:-translate-y-0.5"
+            >
+              <Eraser className="w-3.5 h-3.5" />
+              <span>Xóa ô</span>
+            </button>
+
+            <button
+              onClick={handleHint}
+              className="py-2.5 rounded-xl text-xs font-bold bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/40 text-emerald-300 flex items-center justify-center gap-1.5 cursor-pointer transition hover:-translate-y-0.5"
+            >
+              <Lightbulb className="w-3.5 h-3.5" />
+              <span>Gợi ý ({hintsUsed})</span>
+            </button>
+          </div>
+
+          <div className="grid grid-cols-9 md:grid-cols-3 gap-1.5">
+            {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((num) => {
+              const done = remainingCounts[num] <= 0;
+              return (
+                <button
+                  key={num}
+                  onClick={() => handleNumberInput(num)}
+                  className={`py-2.5 md:py-3.5 rounded-xl border font-black text-base md:text-lg flex flex-col items-center justify-center transition hover:-translate-y-0.5 cursor-pointer ${
+                    done
+                      ? 'bg-slate-900/50 border-slate-800 text-slate-600'
+                      : 'bg-slate-800 hover:bg-cyan-500/20 border-slate-700 hover:border-cyan-400/60 text-white'
+                  }`}
+                >
+                  <span>{num}</span>
+                  <span className="text-[9px] font-semibold text-slate-400">
+                    {Math.max(0, remainingCounts[num])}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
       </div>
 
       {/* Footer */}

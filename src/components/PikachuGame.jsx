@@ -17,6 +17,19 @@ const TOTAL_CELLS = ROWS * COLS; // 144 cells = 72 pairs
 const BASE_TIME = 300; // 300 seconds per level
 const MAX_HINTS_PER_LEVEL = 5;
 const HIGHSCORE_KEY = 'duchv_pikachu_highscore_v1';
+const SAVE_KEY = 'duchv_pikachu_save_v1';
+
+function loadSavedPikachu() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return null;
+    const p = JSON.parse(raw);
+    if (!Array.isArray(p?.board) || typeof p?.level !== 'number') return null;
+    return p;
+  } catch {
+    return null;
+  }
+}
 
 const POKEMON_SPRITES = import.meta.glob('../assets/pokemon/*.png', {
   eager: true,
@@ -344,12 +357,13 @@ function playSound(audioCtxRef, type) {
 }
 
 export default function PikachuGame() {
-  const [level, setLevel] = useState(1);
-  const [board, setBoard] = useState(() => generateInitialBoard(1));
-  const [shufflesLeft, setShufflesLeft] = useState(10);
-  const [hintsLeft, setHintsLeft] = useState(MAX_HINTS_PER_LEVEL);
+  const saved = useMemo(() => loadSavedPikachu(), []);
+  const [level, setLevel] = useState(() => saved?.level || 1);
+  const [board, setBoard] = useState(() => saved?.board || generateInitialBoard(1));
+  const [shufflesLeft, setShufflesLeft] = useState(() => saved?.shufflesLeft ?? 10);
+  const [hintsLeft, setHintsLeft] = useState(() => saved?.hintsLeft ?? MAX_HINTS_PER_LEVEL);
   const [autoShuffleToast, setAutoShuffleToast] = useState(false);
-  const [score, setScore] = useState(0);
+  const [score, setScore] = useState(() => saved?.score || 0);
   const [highScore, setHighScore] = useState(() => {
     try {
       return Number(localStorage.getItem(HIGHSCORE_KEY)) || 0;
@@ -357,17 +371,37 @@ export default function PikachuGame() {
       return 0;
     }
   });
-  const [timeLeft, setTimeLeft] = useState(BASE_TIME);
+  const [timeLeft, setTimeLeft] = useState(() => saved?.timeLeft ?? BASE_TIME);
   const [selected, setSelected] = useState(null);
   const [matchPath, setMatchPath] = useState(null);
   const [hintPair, setHintPair] = useState(null);
   const [paused, setPaused] = useState(false);
-  const [gameOver, setGameOver] = useState(false);
-  const [levelCleared, setLevelCleared] = useState(false);
+  const [gameOver, setGameOver] = useState(() => !!saved?.gameOver);
+  const [levelCleared, setLevelCleared] = useState(() => !!saved?.levelCleared);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [showHighScoreModal, setShowHighScoreModal] = useState(false);
   const [combo, setCombo] = useState(0);
   const [flipKey, setFlipKey] = useState(0);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        SAVE_KEY,
+        JSON.stringify({
+          level,
+          board,
+          shufflesLeft,
+          hintsLeft,
+          score,
+          timeLeft,
+          gameOver,
+          levelCleared,
+        })
+      );
+    } catch {
+      // ignore
+    }
+  }, [level, board, shufflesLeft, hintsLeft, score, timeLeft, gameOver, levelCleared]);
 
   const audioCtxRef = useRef(null);
   const lastMatchAtRef = useRef(0);

@@ -2,6 +2,19 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { RotateCcw, Undo2, Trophy, ArrowUp, ArrowDown, ArrowLeft, ArrowRight } from 'lucide-react';
 
 const BEST_SCORE_KEY = 'duchv_2048_best_v1';
+const SAVE_KEY = 'duchv_2048_save_v1';
+
+function loadSaved2048() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return null;
+    const p = JSON.parse(raw);
+    if (!Array.isArray(p?.tiles) || p.tiles.length === 0) return null;
+    return p;
+  } catch {
+    return null;
+  }
+}
 
 const TILE_3D_STYLES = {
   2: {
@@ -191,8 +204,16 @@ function moveTiles(tiles, dir) {
 }
 
 export default function Game2048() {
-  const [tiles, setTiles] = useState(() => initTiles());
-  const [score, setScore] = useState(0);
+  const saved = React.useMemo(() => loadSaved2048(), []);
+  const [tiles, setTiles] = useState(() => {
+    if (saved?.tiles) {
+      const maxId = saved.tiles.reduce((m, t) => Math.max(m, t.id || 0), 0);
+      nextTileUid = Math.max(nextTileUid, maxId + 1);
+      return saved.tiles.map((t) => ({ ...t, isNew: false, isMerged: false }));
+    }
+    return initTiles();
+  });
+  const [score, setScore] = useState(() => saved?.score || 0);
   const [bestScore, setBestScore] = useState(() => {
     try {
       return Number(localStorage.getItem(BEST_SCORE_KEY)) || 0;
@@ -201,9 +222,20 @@ export default function Game2048() {
     }
   });
   const [prevState, setPrevState] = useState(null);
-  const [gameOver, setGameOver] = useState(false);
-  const [has2048, setHas2048] = useState(false);
+  const [gameOver, setGameOver] = useState(() => !!saved?.gameOver);
+  const [has2048, setHas2048] = useState(() => !!saved?.has2048);
   const [flipKey, setFlipKey] = useState(0);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        SAVE_KEY,
+        JSON.stringify({ tiles, score, gameOver, has2048 })
+      );
+    } catch {
+      // ignore
+    }
+  }, [tiles, score, gameOver, has2048]);
 
   const swipeStartRef = useRef(null);
 
