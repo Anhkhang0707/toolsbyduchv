@@ -382,8 +382,8 @@ export default function SokobanGame() {
       ? 'bg-amber-500/20 text-amber-300 border-amber-400/40'
       : 'bg-rose-500/20 text-rose-300 border-rose-400/40';
 
-  const titleChars = 'Đẩy Thùng'.split('').map((ch, i) => ({
-    char: ch === ' ' ? '\u00A0' : ch,
+  const titleChars = 'Sokoban'.split('').map((ch, i) => ({
+    char: ch,
     highlight: i >= 4,
   }));
 
@@ -460,11 +460,14 @@ export default function SokobanGame() {
         </div>
       </div>
 
-      {/* Sokoban Map */}
+      {/* Sokoban 3D Map */}
       <div
         onTouchStart={(e) => {
           const t = e.touches[0];
           touchStartRef.current = { x: t.clientX, y: t.clientY };
+        }}
+        onTouchMove={(e) => {
+          if (touchStartRef.current) e.preventDefault();
         }}
         onTouchEnd={(e) => {
           if (!touchStartRef.current) return;
@@ -472,17 +475,17 @@ export default function SokobanGame() {
           const dx = t.clientX - touchStartRef.current.x;
           const dy = t.clientY - touchStartRef.current.y;
           touchStartRef.current = null;
-          if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
+          if (Math.max(Math.abs(dx), Math.abs(dy)) < 22) return;
           if (Math.abs(dx) > Math.abs(dy)) {
             movePlayer(0, dx > 0 ? 1 : -1, dx > 0 ? 'right' : 'left');
           } else {
             movePlayer(dy > 0 ? 1 : -1, 0, dy > 0 ? 'down' : 'up');
           }
         }}
-        className="mt-3 rounded-2xl bg-[#0B1120] border-2 border-slate-700 p-2.5 shadow-2xl touch-none select-none flex items-center justify-center"
+        className="mt-3 rounded-3xl bg-gradient-to-b from-slate-800 via-slate-900 to-slate-950 border-2 border-slate-600/80 p-3 shadow-[0_18px_40px_rgba(0,0,0,0.65),inset_0_2px_4px_rgba(255,255,255,0.08)] touch-none select-none flex items-center justify-center"
       >
         <div
-          className="grid gap-[2px] w-full max-w-[400px]"
+          className="grid gap-[2px] w-full max-w-[420px] p-1.5 rounded-2xl bg-[#0b1220] shadow-[inset_0_4px_12px_rgba(0,0,0,0.85)]"
           style={{ gridTemplateColumns: `repeat(${state.cols}, minmax(0, 1fr))` }}
         >
           {Array.from({ length: state.rows }).map((_, r) =>
@@ -504,63 +507,163 @@ export default function SokobanGame() {
                 }
               };
 
+              const workerRot =
+                facing === 'up' ? 0 : facing === 'right' ? 90 : facing === 'down' ? 180 : 270;
+
               return (
                 <button
                   key={key}
                   onClick={handleTapCell}
-                  className={`aspect-square rounded-[5px] relative flex items-center justify-center transition-all duration-150 ${
+                  style={
                     isWall
-                      ? 'bg-gradient-to-br from-slate-600 to-slate-800 border-t border-l border-slate-500/80 border-b-2 border-r-2 border-b-slate-950 border-r-slate-950 shadow-inner'
-                      : isTarget
-                      ? 'bg-slate-900/90 border border-emerald-500/30'
-                      : 'bg-[#172236]'
-                  }`}
+                      ? {
+                          background: 'linear-gradient(145deg, #64748b 0%, #334155 60%, #1e293b 100%)',
+                          boxShadow:
+                            'inset 2px 2px 0 rgba(226,232,240,0.35), inset -2px -3px 0 rgba(2,6,23,0.85), 0 4px 6px rgba(0,0,0,0.6)',
+                        }
+                      : {
+                          background: isTarget
+                            ? 'radial-gradient(circle at 50% 50%, #0f292e 0%, #131f33 100%)'
+                            : 'linear-gradient(145deg, #1b273d 0%, #131d2f 100%)',
+                          boxShadow: 'inset 0 1px 2px rgba(255,255,255,0.04)',
+                        }
+                  }
+                  className="aspect-square rounded-[6px] relative flex items-center justify-center transition-all duration-150 cursor-pointer overflow-visible"
                 >
-                  {/* Target Dot */}
-                  {isTarget && !isBox && (
-                    <span className="w-3.5 h-3.5 rounded-full bg-emerald-400/25 border-2 border-emerald-400 animate-pulse shadow-[0_0_10px_rgba(52,211,153,0.7)]" />
+                  {/* Wall 3D Brick Detail */}
+                  {isWall && (
+                    <svg viewBox="0 0 32 32" className="w-full h-full opacity-55">
+                      <line x1="0" y1="11" x2="32" y2="11" stroke="#0f172a" strokeWidth="1.5" />
+                      <line x1="0" y1="22" x2="32" y2="22" stroke="#0f172a" strokeWidth="1.5" />
+                      <line x1="16" y1="0" x2="16" y2="11" stroke="#0f172a" strokeWidth="1.5" />
+                      <line x1="8" y1="11" x2="8" y2="22" stroke="#0f172a" strokeWidth="1.5" />
+                      <line x1="24" y1="11" x2="24" y2="22" stroke="#0f172a" strokeWidth="1.5" />
+                      <line x1="16" y1="22" x2="16" y2="32" stroke="#0f172a" strokeWidth="1.5" />
+                    </svg>
                   )}
 
-                  {/* Wooden Crate / Matched Crate */}
-                  {isBox && (
-                    <div
-                      className={`w-[84%] h-[84%] rounded-[5px] flex items-center justify-center shadow-md border-2 transition-all ${
-                        boxMatched
-                          ? 'bg-gradient-to-br from-emerald-400 to-teal-600 border-emerald-200 shadow-[0_0_14px_rgba(52,211,153,0.7)]'
-                          : 'bg-gradient-to-br from-amber-500 to-amber-700 border-amber-300'
-                      }`}
-                    >
-                      <svg viewBox="0 0 24 24" className="w-[70%] h-[70%] opacity-65">
-                        <rect
-                          x="2"
-                          y="2"
-                          width="20"
-                          height="20"
-                          rx="2"
-                          fill="none"
-                          stroke="#1E293B"
-                          strokeWidth="2"
-                        />
-                        <line x1="3" y1="3" x2="21" y2="21" stroke="#1E293B" strokeWidth="2" />
-                        <line x1="21" y1="3" x2="3" y2="21" stroke="#1E293B" strokeWidth="2" />
-                      </svg>
+                  {/* 3D Glowing Target Pad */}
+                  {isTarget && !isBox && (
+                    <div className="w-[64%] h-[64%] rounded-full bg-emerald-500/20 border-2 border-emerald-400 shadow-[0_0_12px_rgba(52,211,153,0.8),inset_0_0_8px_rgba(52,211,153,0.6)] flex items-center justify-center animate-pulse">
+                      <div className="w-2 h-2 rounded-full bg-emerald-300 shadow-[0_0_6px_#6ee7b7]" />
                     </div>
                   )}
 
-                  {/* Player Worker Character */}
+                  {/* 3D Wooden Crate / Matched Emerald Crate */}
+                  {isBox && (
+                    <svg
+                      viewBox="0 0 40 40"
+                      className="w-[92%] h-[92%] drop-shadow-[0_4px_5px_rgba(0,0,0,0.65)] transition-transform duration-150"
+                    >
+                      <defs>
+                        <linearGradient id={`crateTop-${boxMatched ? 'ok' : 'wood'}`} x1="0%" y1="0%" x2="100%" y2="100%">
+                          <stop offset="0%" stopColor={boxMatched ? '#6ee7b7' : '#fcd34d'} />
+                          <stop offset="100%" stopColor={boxMatched ? '#10b981' : '#d97706'} />
+                        </linearGradient>
+                        <linearGradient id={`crateFront-${boxMatched ? 'ok' : 'wood'}`} x1="0%" y1="0%" x2="0%" y2="100%">
+                          <stop offset="0%" stopColor={boxMatched ? '#059669' : '#b45309'} />
+                          <stop offset="100%" stopColor={boxMatched ? '#064e3b' : '#78350f'} />
+                        </linearGradient>
+                      </defs>
+                      {/* Top 3D Face */}
+                      <polygon
+                        points="5,10 11,4 35,4 29,10"
+                        fill={`url(#crateTop-${boxMatched ? 'ok' : 'wood'})`}
+                        stroke={boxMatched ? '#a7f3d0' : '#fde68a'}
+                        strokeWidth="1"
+                      />
+                      {/* Right 3D Face */}
+                      <polygon
+                        points="29,10 35,4 35,28 29,34"
+                        fill={boxMatched ? '#047857' : '#92400e'}
+                        stroke={boxMatched ? '#065f46' : '#451a03'}
+                        strokeWidth="1"
+                      />
+                      {/* Front 3D Face */}
+                      <rect
+                        x="5"
+                        y="10"
+                        width="24"
+                        height="24"
+                        rx="2"
+                        fill={`url(#crateFront-${boxMatched ? 'ok' : 'wood'})`}
+                        stroke={boxMatched ? '#34d399' : '#f59e0b'}
+                        strokeWidth="1.4"
+                      />
+                      {/* Inner Planks & Cross Braces */}
+                      <rect
+                        x="8.5"
+                        y="13.5"
+                        width="17"
+                        height="17"
+                        fill="none"
+                        stroke={boxMatched ? '#a7f3d0' : '#fcd34d'}
+                        strokeWidth="1.2"
+                        opacity="0.7"
+                      />
+                      <line
+                        x1="8.5"
+                        y1="13.5"
+                        x2="25.5"
+                        y2="30.5"
+                        stroke={boxMatched ? '#6ee7b7' : '#fbbf24'}
+                        strokeWidth="2"
+                        opacity="0.8"
+                      />
+                      <line
+                        x1="25.5"
+                        y1="13.5"
+                        x2="8.5"
+                        y2="30.5"
+                        stroke={boxMatched ? '#6ee7b7' : '#fbbf24'}
+                        strokeWidth="2"
+                        opacity="0.8"
+                      />
+                      {/* Corner Bolts */}
+                      <circle cx="8" cy="13" r="1.2" fill="#fff" opacity="0.8" />
+                      <circle cx="26" cy="13" r="1.2" fill="#fff" opacity="0.8" />
+                      <circle cx="8" cy="31" r="1.2" fill="#fff" opacity="0.8" />
+                      <circle cx="26" cy="31" r="1.2" fill="#fff" opacity="0.8" />
+                    </svg>
+                  )}
+
+                  {/* 3D Worker Character */}
                   {isPlayer && (
-                    <div className="absolute inset-0 flex items-center justify-center z-10">
-                      <div className="w-[80%] h-[80%] rounded-full bg-gradient-to-br from-sky-400 to-blue-600 border-2 border-white shadow-[0_0_14px_rgba(56,189,248,0.8)] flex items-center justify-center">
-                        <span className="text-[11px] font-black text-white leading-none">
-                          {facing === 'up'
-                            ? '▲'
-                            : facing === 'down'
-                            ? '▼'
-                            : facing === 'left'
-                            ? '◀'
-                            : '▶'}
-                        </span>
-                      </div>
+                    <div
+                      className="absolute inset-0 flex items-center justify-center z-20 transition-transform duration-150"
+                      style={{ transform: `rotate(${workerRot}deg)` }}
+                    >
+                      <svg
+                        viewBox="0 0 40 40"
+                        className="w-[90%] h-[90%] drop-shadow-[0_4px_5px_rgba(0,0,0,0.75)]"
+                      >
+                        <defs>
+                          <radialGradient id="helmet3d" cx="38%" cy="32%" r="65%">
+                            <stop offset="0%" stopColor="#fef08a" />
+                            <stop offset="55%" stopColor="#facc15" />
+                            <stop offset="100%" stopColor="#ca8a04" />
+                          </radialGradient>
+                          <linearGradient id="suit3d" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" stopColor="#38bdf8" />
+                            <stop offset="100%" stopColor="#0369a1" />
+                          </linearGradient>
+                        </defs>
+                        {/* Pushing Arms reaching forward (Up = 0 deg) */}
+                        <rect x="6" y="5" width="6" height="14" rx="3" fill="#0284c7" stroke="#bae6fd" strokeWidth="1" />
+                        <rect x="28" y="5" width="6" height="14" rx="3" fill="#0284c7" stroke="#bae6fd" strokeWidth="1" />
+                        {/* Gloved Hands */}
+                        <circle cx="9" cy="6" r="3" fill="#f8fafc" stroke="#64748b" strokeWidth="1" />
+                        <circle cx="31" cy="6" r="3" fill="#f8fafc" stroke="#64748b" strokeWidth="1" />
+                        {/* Shoulders / Body */}
+                        <ellipse cx="20" cy="24" rx="12" ry="9" fill="url(#suit3d)" stroke="#7dd3fc" strokeWidth="1.2" />
+                        {/* Hard Hat 3D */}
+                        <circle cx="20" cy="19" r="9.2" fill="url(#helmet3d)" stroke="#fef9c3" strokeWidth="1.2" />
+                        {/* Helmet Brim & Headlamp */}
+                        <path d="M12 13 Q20 8 28 13" fill="none" stroke="#ca8a04" strokeWidth="2.5" strokeLinecap="round" />
+                        <rect x="17.5" y="10" width="5" height="3.2" rx="1.2" fill="#e0f2fe" stroke="#0284c7" strokeWidth="0.8" />
+                        {/* Helmet Top Highlight */}
+                        <ellipse cx="17" cy="17" rx="3" ry="1.8" transform="rotate(-20 17 17)" fill="#ffffff" opacity="0.7" />
+                      </svg>
                     </div>
                   )}
                 </button>

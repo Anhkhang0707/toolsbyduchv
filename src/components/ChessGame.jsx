@@ -1,7 +1,22 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { RotateCcw, Bot, Users, Trophy } from 'lucide-react';
+import { RotateCcw, Bot, Users, Trophy, Undo2, Clock } from 'lucide-react';
 
 const PIECE_VALUES = { K: 10000, Q: 900, R: 500, B: 330, N: 320, P: 100 };
+
+const TIME_PRESETS = [
+  { id: 0, label: 'Không giới hạn' },
+  { id: 180, label: '3 phút' },
+  { id: 300, label: '5 phút' },
+  { id: 600, label: '10 phút' },
+  { id: 900, label: '15 phút' },
+];
+
+function formatClock(sec) {
+  const s = Math.max(0, sec);
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+}
 
 // High-detail 3D Staunton Chess Pieces SVG
 function ChessPieceSvg({ piece, className = '' }) {
@@ -256,8 +271,11 @@ function evaluateBoard(board) {
     for (let c = 0; c < 8; c++) {
       const p = board[r][c];
       if (!p) continue;
-      const val = PIECE_VALUES[p[1]] || 0;
-      const centerBonus = (3.5 - Math.abs(3.5 - r)) * 4 + (3.5 - Math.abs(3.5 - c)) * 4;
+      let val = PIECE_VALUES[p[1]] || 0;
+      const centerBonus = (3.5 - Math.abs(3.5 - r)) * 5 + (3.5 - Math.abs(3.5 - c)) * 5;
+      if (p[1] === 'P') {
+        val += p[0] === 'b' ? r * 8 : (7 - r) * 8;
+      }
       score += p[0] === 'b' ? val + centerBonus : -(val + centerBonus);
     }
   }
@@ -280,7 +298,7 @@ function orderMoves(board, moves) {
   });
 }
 
-function minimaxChess(board, depth, alpha, beta, maximizing) {
+function minimaxChess(board, depth, alpha, beta, maximizing, branchLimit = 99) {
   const color = maximizing ? 'b' : 'w';
   const moves = getAllLegalMoves(board, color);
   if (moves.length === 0) {
@@ -289,12 +307,12 @@ function minimaxChess(board, depth, alpha, beta, maximizing) {
   }
   if (depth === 0) return evaluateBoard(board);
 
-  const ordered = orderMoves(board, moves);
+  const ordered = orderMoves(board, moves).slice(0, branchLimit);
   if (maximizing) {
     let maxEval = -Infinity;
     for (const m of ordered) {
       const next = applyMove(board, m.r1, m.c1, m.r2, m.c2);
-      const ev = minimaxChess(next, depth - 1, alpha, beta, false);
+      const ev = minimaxChess(next, depth - 1, alpha, beta, false, branchLimit);
       if (ev > maxEval) maxEval = ev;
       if (ev > alpha) alpha = ev;
       if (beta <= alpha) break;
@@ -304,7 +322,7 @@ function minimaxChess(board, depth, alpha, beta, maximizing) {
     let minEval = Infinity;
     for (const m of ordered) {
       const next = applyMove(board, m.r1, m.c1, m.r2, m.c2);
-      const ev = minimaxChess(next, depth - 1, alpha, beta, true);
+      const ev = minimaxChess(next, depth - 1, alpha, beta, true, branchLimit);
       if (ev < minEval) minEval = ev;
       if (ev < beta) beta = ev;
       if (beta <= alpha) break;
@@ -317,31 +335,46 @@ function pickBestAIMove(board, levelId = 'normal') {
   const moves = getAllLegalMoves(board, 'b');
   if (moves.length === 0) return null;
 
-  if (levelId === 'easy') {
-    const captures = moves.filter((m) => board[m.r2][m.c2]);
-    if (captures.length > 0 && Math.random() < 0.45) {
-      return captures[Math.floor(Math.random() * captures.length)];
-    }
-    return moves[Math.floor(Math.random() * moves.length)];
-  }
-
-  let depth = 1;
-  if (levelId === 'hard') depth = 2;
-  else if (levelId === 'super') depth = 3;
-  else if (levelId === 'grandmaster') {
-    const pieceCount = board.flat().filter(Boolean).length;
-    depth = pieceCount <= 12 ? 4 : 3;
-  }
-
   const ordered = orderMoves(board, moves);
+
+  if (levelId === 'easy') {
+    const scored = ordered.slice(0, 18).map((m) => {
+      const next = applyMove(board, m.r1, m.c1, m.r2, m.c2);
+      return { m, s: evaluateBoard(next) };
+    });
+    scored.sort((a, b) => b.s - a.s);
+    const pool = scored.slice(0, Math.min(3, scored.length));
+    return pool[Math.floor(Math.random() * pool.length)].m;
+  }
+
+  let depth = 2;
+  let branchLimit = 99;
+  let rootCandidates = ordered;
+
+  if (levelId === 'normal') {
+    depth = 2;
+  } else if (levelId === 'hard') {
+    depth = 3;
+    branchLimit = 22;
+    rootCandidates = ordered.slice(0, 24);
+  } else if (levelId === 'super') {
+    depth = 3;
+    branchLimit = 28;
+  } else if (levelId === 'grandmaster') {
+    const pieceCount = board.flat().filter(Boolean).length;
+    depth = pieceCount <= 14 ? 5 : 4;
+    branchLimit = 18;
+    rootCandidates = ordered.slice(0, 20);
+  }
+
   let bestScore = -Infinity;
   let bestMoves = [];
 
-  for (const m of ordered) {
+  for (const m of rootCandidates) {
     const next = applyMove(board, m.r1, m.c1, m.r2, m.c2);
-    let score = minimaxChess(next, depth - 1, -Infinity, Infinity, false);
-    if (levelId === 'grandmaster' && isKingInCheck(next, 'w')) {
-      score += 35;
+    let score = minimaxChess(next, depth - 1, -Infinity, Infinity, false, branchLimit);
+    if ((levelId === 'super' || levelId === 'grandmaster') && isKingInCheck(next, 'w')) {
+      score += 45;
     }
     if (score > bestScore) {
       bestScore = score;
@@ -361,13 +394,33 @@ export default function ChessGame() {
   const [selected, setSelected] = useState(null);
   const [lastMove, setLastMove] = useState(null);
   const [moveSeq, setMoveSeq] = useState(0);
+  const [history, setHistory] = useState([]);
   const [result, setResult] = useState(null);
+  const [timeoutReason, setTimeoutReason] = useState(false);
+  const [timeLimit, setTimeLimit] = useState(300);
+  const [clocks, setClocks] = useState({ w: 300, b: 300 });
   const [flipKey, setFlipKey] = useState(0);
 
   useEffect(() => {
     const t = setInterval(() => setFlipKey((k) => k + 1), 30000);
     return () => clearInterval(t);
   }, []);
+
+  useEffect(() => {
+    if (vsAI || result || timeLimit <= 0 || history.length === 0) return;
+    const timer = setInterval(() => {
+      setClocks((prev) => {
+        const cur = prev[turn];
+        if (cur <= 1) {
+          setTimeoutReason(true);
+          setResult(turn === 'w' ? 'b' : 'w');
+          return { ...prev, [turn]: 0 };
+        }
+        return { ...prev, [turn]: cur - 1 };
+      });
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [vsAI, result, timeLimit, turn, history.length]);
 
   const legalMovesForSelected = useMemo(() => {
     if (!selected) return [];
@@ -377,6 +430,14 @@ export default function ChessGame() {
   const inCheck = useMemo(() => isKingInCheck(board, turn), [board, turn]);
 
   const executeMove = (r1, c1, r2, c2) => {
+    setHistory((prev) => [
+      ...prev,
+      {
+        board: board.map((row) => [...row]),
+        turn,
+        lastMove,
+      },
+    ]);
     const nextBoard = applyMove(board, r1, c1, r2, c2);
     const nextTurn = turn === 'w' ? 'b' : 'w';
     setBoard(nextBoard);
@@ -426,14 +487,31 @@ export default function ChessGame() {
     }
   };
 
-  const resetGame = (aiMode = vsAI) => {
+  const handleUndo = () => {
+    if (history.length === 0 || result) return;
+    if (vsAI && turn === 'b') return;
+    const stepsBack = vsAI && turn === 'w' && history.length >= 2 ? 2 : 1;
+    const targetIdx = history.length - stepsBack;
+    const snap = history[targetIdx];
+    setBoard(snap.board);
+    setTurn(snap.turn);
+    setLastMove(snap.lastMove);
+    setHistory(history.slice(0, targetIdx));
+    setSelected(null);
+  };
+
+  const resetGame = (aiMode = vsAI, nextTimeLimit = timeLimit) => {
     setVsAI(aiMode);
+    setTimeLimit(nextTimeLimit);
+    setClocks({ w: nextTimeLimit, b: nextTimeLimit });
     setBoard(createInitialChessBoard());
     setTurn('w');
     setSelected(null);
     setLastMove(null);
     setMoveSeq(0);
+    setHistory([]);
     setResult(null);
+    setTimeoutReason(false);
   };
 
   const titleChars = 'Cờ Vua'.split('').map((ch, i) => ({
@@ -524,15 +602,26 @@ export default function ChessGame() {
         </div>
 
         <button
+          onClick={handleUndo}
+          disabled={history.length === 0 || !!result || (vsAI && turn === 'b')}
+          title="Lùi nước"
+          className="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 border border-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1 cursor-pointer"
+        >
+          <Undo2 className="w-3.5 h-3.5" />
+          <span>Lùi</span>
+        </button>
+
+        <button
           onClick={() => resetGame(vsAI)}
+          title="Ván mới"
           className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white cursor-pointer"
         >
           <RotateCcw className="w-4 h-4" />
         </button>
       </div>
 
-      {/* 5 Difficulty Levels */}
-      {vsAI && (
+      {/* 5 Difficulty Levels (vsAI) or Time Control (2P) */}
+      {vsAI ? (
         <div className="flex flex-wrap gap-1.5 pt-2">
           {AI_LEVELS.map((lv) => (
             <button
@@ -549,6 +638,49 @@ export default function ChessGame() {
               {lv.label}
             </button>
           ))}
+        </div>
+      ) : (
+        <div className="pt-2 space-y-2">
+          <div className="flex flex-wrap items-center gap-1">
+            <Clock className="w-3.5 h-3.5 text-violet-300 mr-0.5" />
+            {TIME_PRESETS.map((tp) => (
+              <button
+                key={tp.id}
+                onClick={() => resetGame(false, tp.id)}
+                className={`px-2 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
+                  timeLimit === tp.id
+                    ? 'bg-violet-400 text-slate-950 border-violet-300'
+                    : 'bg-slate-800/70 border-slate-700 text-slate-300 hover:text-white'
+                }`}
+              >
+                {tp.label}
+              </button>
+            ))}
+          </div>
+          {timeLimit > 0 && (
+            <div className="grid grid-cols-2 gap-2">
+              <div
+                className={`px-3 py-1.5 rounded-xl border flex items-center justify-between text-xs font-bold ${
+                  turn === 'w' && !result
+                    ? 'bg-slate-100 text-slate-950 border-white shadow-md'
+                    : 'bg-slate-800/80 text-slate-300 border-slate-700'
+                }`}
+              >
+                <span>Trắng</span>
+                <span className="font-mono text-sm font-black">{formatClock(clocks.w)}</span>
+              </div>
+              <div
+                className={`px-3 py-1.5 rounded-xl border flex items-center justify-between text-xs font-bold ${
+                  turn === 'b' && !result
+                    ? 'bg-violet-500 text-white border-violet-300 shadow-md'
+                    : 'bg-slate-800/80 text-slate-300 border-slate-700'
+                }`}
+              >
+                <span>Đen</span>
+                <span className="font-mono text-sm font-black">{formatClock(clocks.b)}</span>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -641,7 +773,11 @@ export default function ChessGame() {
               {result === 'draw'
                 ? 'Hòa cờ!'
                 : result === 'w'
-                ? 'Trắng thắng!'
+                ? timeoutReason
+                  ? 'Trắng thắng! (Đen hết giờ)'
+                  : 'Trắng thắng!'
+                : timeoutReason
+                ? 'Đen thắng! (Trắng hết giờ)'
                 : 'Đen thắng!'}
             </span>
           </div>

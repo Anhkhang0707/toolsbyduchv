@@ -338,7 +338,7 @@ export default function AppsPortal({ onOpenApp, isStudioMode = false }) {
     },
     {
       id: 'pikachu',
-      name: 'Pikachu Cổ Điển',
+      name: 'Pikachu',
       version: 'v1.0.0',
       category: 'Game Trí Tuệ • Nối thú',
       description: 'Nối cặp hình giống nhau tối đa 3 đoạn thẳng trên bảng 16×9.',
@@ -353,7 +353,7 @@ export default function AppsPortal({ onOpenApp, isStudioMode = false }) {
     },
     {
       id: 'sudoku',
-      name: 'Sudoku Pro',
+      name: 'Sudoku',
       version: 'v1.0.0',
       category: 'Game Trí Tuệ • Logic',
       description: 'Giải số 9×9 nhiều cấp độ, ghi chú nháp & gợi ý.',
@@ -368,7 +368,7 @@ export default function AppsPortal({ onOpenApp, isStudioMode = false }) {
     },
     {
       id: 'game2048',
-      name: 'Game 2048',
+      name: '2048',
       version: 'v1.0.0',
       category: 'Game Trí Tuệ • Ghép số',
       description: 'Trượt ghép các ô số đạt mốc 2048, hỗ trợ lùi bước.',
@@ -428,7 +428,7 @@ export default function AppsPortal({ onOpenApp, isStudioMode = false }) {
     },
     {
       id: 'caro',
-      name: 'Cờ Caro Vô Hạn',
+      name: 'Cờ Caro',
       version: 'v1.0.0',
       category: 'Game Trí Tuệ • Đối kháng',
       description: 'Bàn cờ vô hạn kéo 4 hướng, 5 mức độ AI hoặc 2 người.',
@@ -443,7 +443,7 @@ export default function AppsPortal({ onOpenApp, isStudioMode = false }) {
     },
     {
       id: 'sokoban',
-      name: 'Đẩy Thùng Sokoban',
+      name: 'Sokoban',
       version: 'v1.0.0',
       category: 'Game Trí Tuệ • Giải đố',
       description: '15 màn từ Dễ đến Siêu khó, hỗ trợ lùi bước.',

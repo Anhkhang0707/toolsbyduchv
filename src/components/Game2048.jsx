@@ -3,102 +3,125 @@ import { RotateCcw, Undo2, Trophy, ArrowUp, ArrowDown, ArrowLeft, ArrowRight } f
 
 const BEST_SCORE_KEY = 'duchv_2048_best_v1';
 
-const TILE_STYLES = {
-  0: 'bg-slate-900/60 text-transparent',
-  2: 'bg-slate-200 text-slate-900',
-  4: 'bg-amber-100 text-slate-900',
-  8: 'bg-orange-300 text-slate-950',
-  16: 'bg-orange-400 text-white',
-  32: 'bg-rose-400 text-white',
-  64: 'bg-rose-500 text-white',
-  128: 'bg-amber-300 text-slate-950 shadow-[0_0_15px_rgba(252,211,77,0.35)]',
-  256: 'bg-amber-400 text-slate-950 shadow-[0_0_18px_rgba(251,191,36,0.45)]',
-  512: 'bg-yellow-400 text-slate-950 shadow-[0_0_20px_rgba(250,204,21,0.5)]',
-  1024: 'bg-emerald-400 text-slate-950 shadow-[0_0_22px_rgba(52,211,153,0.5)]',
-  2048: 'bg-lime-400 text-slate-950 shadow-[0_0_26px_rgba(163,230,53,0.65)]',
+const TILE_3D_STYLES = {
+  2: {
+    bg: 'linear-gradient(145deg, #f8fafc 0%, #cbd5e1 100%)',
+    text: '#0f172a',
+    shadow: '0 6px 0 #94a3b8, 0 8px 14px rgba(0,0,0,0.35), inset 0 2px 2px rgba(255,255,255,0.9)',
+    textShadow: '0 1px 0 rgba(255,255,255,0.8)',
+  },
+  4: {
+    bg: 'linear-gradient(145deg, #fef3c7 0%, #fcd34d 100%)',
+    text: '#451a03',
+    shadow: '0 6px 0 #d97706, 0 8px 14px rgba(0,0,0,0.35), inset 0 2px 2px rgba(255,255,255,0.85)',
+    textShadow: '0 1px 0 rgba(255,255,255,0.7)',
+  },
+  8: {
+    bg: 'linear-gradient(145deg, #fdba74 0%, #f97316 100%)',
+    text: '#ffffff',
+    shadow: '0 6px 0 #c2410c, 0 10px 18px rgba(249,115,22,0.4), inset 0 2px 2px rgba(255,255,255,0.55)',
+    textShadow: '0 2px 4px rgba(124,45,18,0.65)',
+  },
+  16: {
+    bg: 'linear-gradient(145deg, #fb923c 0%, #ea580c 100%)',
+    text: '#ffffff',
+    shadow: '0 6px 0 #9a3412, 0 10px 18px rgba(234,88,12,0.45), inset 0 2px 2px rgba(255,255,255,0.5)',
+    textShadow: '0 2px 4px rgba(67,20,7,0.7)',
+  },
+  32: {
+    bg: 'linear-gradient(145deg, #fb7185 0%, #e11d48 100%)',
+    text: '#ffffff',
+    shadow: '0 6px 0 #9f1239, 0 10px 20px rgba(225,29,72,0.5), inset 0 2px 2px rgba(255,255,255,0.5)',
+    textShadow: '0 2px 4px rgba(76,5,25,0.75)',
+  },
+  64: {
+    bg: 'linear-gradient(145deg, #f43f5e 0%, #be123c 100%)',
+    text: '#ffffff',
+    shadow: '0 6px 0 #881337, 0 10px 22px rgba(244,63,94,0.55), inset 0 2px 3px rgba(255,255,255,0.5)',
+    textShadow: '0 2px 5px rgba(0,0,0,0.65)',
+  },
+  128: {
+    bg: 'linear-gradient(145deg, #fde047 0%, #eab308 100%)',
+    text: '#422006',
+    shadow: '0 6px 0 #a16207, 0 0 22px rgba(250,204,21,0.55), inset 0 2px 3px rgba(255,255,255,0.85)',
+    textShadow: '0 1px 0 rgba(255,255,255,0.65)',
+  },
+  256: {
+    bg: 'linear-gradient(145deg, #facc15 0%, #ca8a04 100%)',
+    text: '#ffffff',
+    shadow: '0 6px 0 #854d0e, 0 0 26px rgba(234,179,8,0.65), inset 0 2px 3px rgba(255,255,255,0.7)',
+    textShadow: '0 2px 4px rgba(66,32,6,0.75)',
+  },
+  512: {
+    bg: 'linear-gradient(145deg, #38bdf8 0%, #0284c7 100%)',
+    text: '#ffffff',
+    shadow: '0 6px 0 #075985, 0 0 28px rgba(56,189,248,0.65), inset 0 2px 3px rgba(255,255,255,0.65)',
+    textShadow: '0 2px 5px rgba(8,47,73,0.75)',
+  },
+  1024: {
+    bg: 'linear-gradient(145deg, #34d399 0%, #059669 100%)',
+    text: '#ffffff',
+    shadow: '0 6px 0 #065f46, 0 0 30px rgba(52,211,153,0.7), inset 0 2px 3px rgba(255,255,255,0.65)',
+    textShadow: '0 2px 5px rgba(2,44,34,0.8)',
+  },
+  2048: {
+    bg: 'linear-gradient(145deg, #a3e635 0%, #65a30d 100%)',
+    text: '#ffffff',
+    shadow: '0 6px 0 #3f6212, 0 0 36px rgba(163,230,53,0.85), inset 0 2px 4px rgba(255,255,255,0.8)',
+    textShadow: '0 2px 6px rgba(26,46,5,0.85)',
+  },
 };
 
-function createEmptyGrid() {
-  return Array.from({ length: 4 }, () => Array(4).fill(0));
-}
+const SUPER_TILE_STYLE = {
+  bg: 'linear-gradient(145deg, #c084fc 0%, #7e22ce 100%)',
+  text: '#ffffff',
+  shadow: '0 6px 0 #4c1d95, 0 0 38px rgba(192,132,252,0.85), inset 0 2px 4px rgba(255,255,255,0.7)',
+  textShadow: '0 2px 6px rgba(0,0,0,0.8)',
+};
 
-function addRandomTile(grid) {
+let nextTileUid = 1;
+const makeUid = () => nextTileUid++;
+
+function spawnRandomTile(tiles) {
+  const occupied = new Set(tiles.map((t) => `${t.row},${t.col}`));
   const empties = [];
   for (let r = 0; r < 4; r++) {
     for (let c = 0; c < 4; c++) {
-      if (grid[r][c] === 0) empties.push([r, c]);
+      if (!occupied.has(`${r},${c}`)) empties.push([r, c]);
     }
   }
-  if (empties.length === 0) return grid;
-  const [r, c] = empties[Math.floor(Math.random() * empties.length)];
-  const next = grid.map((row) => [...row]);
-  next[r][c] = Math.random() < 0.9 ? 2 : 4;
-  return next;
+  if (empties.length === 0) return tiles;
+  const [row, col] = empties[Math.floor(Math.random() * empties.length)];
+  return [
+    ...tiles,
+    {
+      id: makeUid(),
+      value: Math.random() < 0.9 ? 2 : 4,
+      row,
+      col,
+      isNew: true,
+      isMerged: false,
+    },
+  ];
 }
 
-function initGrid() {
-  return addRandomTile(addRandomTile(createEmptyGrid()));
+function initTiles() {
+  return spawnRandomTile(spawnRandomTile([]));
 }
 
-function slideLineLeft(line) {
-  const filtered = line.filter((v) => v !== 0);
-  const merged = [];
-  let gained = 0;
-  for (let i = 0; i < filtered.length; i++) {
-    if (i + 1 < filtered.length && filtered[i] === filtered[i + 1]) {
-      const val = filtered[i] * 2;
-      merged.push(val);
-      gained += val;
-      i++;
-    } else {
-      merged.push(filtered[i]);
-    }
+function tilesToGrid(tiles) {
+  const grid = Array.from({ length: 4 }, () => Array(4).fill(0));
+  for (const t of tiles) {
+    grid[t.row][t.col] = t.value;
   }
-  while (merged.length < 4) merged.push(0);
-  return { line: merged, gained };
+  return grid;
 }
 
-function moveGrid(grid, dir) {
-  let next = grid.map((r) => [...r]);
-  let gained = 0;
-
-  if (dir === 'left') {
-    next = next.map((row) => {
-      const res = slideLineLeft(row);
-      gained += res.gained;
-      return res.line;
-    });
-  } else if (dir === 'right') {
-    next = next.map((row) => {
-      const res = slideLineLeft([...row].reverse());
-      gained += res.gained;
-      return res.line.reverse();
-    });
-  } else if (dir === 'up') {
-    for (let c = 0; c < 4; c++) {
-      const col = [next[0][c], next[1][c], next[2][c], next[3][c]];
-      const res = slideLineLeft(col);
-      gained += res.gained;
-      for (let r = 0; r < 4; r++) next[r][c] = res.line[r];
-    }
-  } else if (dir === 'down') {
-    for (let c = 0; c < 4; c++) {
-      const col = [next[3][c], next[2][c], next[1][c], next[0][c]];
-      const res = slideLineLeft(col);
-      gained += res.gained;
-      const rev = res.line.reverse();
-      for (let r = 0; r < 4; r++) next[r][c] = rev[r];
-    }
-  }
-
-  const changed = JSON.stringify(next) !== JSON.stringify(grid);
-  return { grid: next, gained, changed };
-}
-
-function canMove(grid) {
+function canMoveTiles(tiles) {
+  if (tiles.length < 16) return true;
+  const grid = tilesToGrid(tiles);
   for (let r = 0; r < 4; r++) {
     for (let c = 0; c < 4; c++) {
-      if (grid[r][c] === 0) return true;
       if (r < 3 && grid[r][c] === grid[r + 1][c]) return true;
       if (c < 3 && grid[r][c] === grid[r][c + 1]) return true;
     }
@@ -106,8 +129,69 @@ function canMove(grid) {
   return false;
 }
 
+function moveTiles(tiles, dir) {
+  const clean = tiles.map((t) => ({ ...t, isNew: false, isMerged: false }));
+  const nextTiles = [];
+  let gained = 0;
+  let moved = false;
+
+  const isVertical = dir === 'up' || dir === 'down';
+  const isReverse = dir === 'right' || dir === 'down';
+
+  for (let lineIdx = 0; lineIdx < 4; lineIdx++) {
+    const line = clean
+      .filter((t) => (isVertical ? t.col === lineIdx : t.row === lineIdx))
+      .sort((a, b) => {
+        const pa = isVertical ? a.row : a.col;
+        const pb = isVertical ? b.row : b.col;
+        return isReverse ? pb - pa : pa - pb;
+      });
+
+    let targetPos = isReverse ? 3 : 0;
+    const step = isReverse ? -1 : 1;
+
+    for (let i = 0; i < line.length; i++) {
+      const curr = line[i];
+      const next = line[i + 1];
+
+      if (next && curr.value === next.value) {
+        const newVal = curr.value * 2;
+        gained += newVal;
+        const newRow = isVertical ? targetPos : lineIdx;
+        const newCol = isVertical ? lineIdx : targetPos;
+
+        nextTiles.push({
+          id: curr.id,
+          value: newVal,
+          row: newRow,
+          col: newCol,
+          isNew: false,
+          isMerged: true,
+        });
+        moved = true;
+        i++;
+      } else {
+        const newRow = isVertical ? targetPos : lineIdx;
+        const newCol = isVertical ? lineIdx : targetPos;
+        if (curr.row !== newRow || curr.col !== newCol) moved = true;
+        nextTiles.push({
+          id: curr.id,
+          value: curr.value,
+          row: newRow,
+          col: newCol,
+          isNew: false,
+          isMerged: false,
+        });
+      }
+      targetPos += step;
+    }
+  }
+
+  return { tiles: nextTiles, gained, moved };
+}
+
 export default function Game2048() {
-  const [grid, setGrid] = useState(() => initGrid());
+  const [tiles, setTiles] = useState(() => initTiles());
   const [score, setScore] = useState(0);
   const [bestScore, setBestScore] = useState(() => {
     try {
@@ -120,7 +204,8 @@ export default function Game2048() {
   const [gameOver, setGameOver] = useState(false);
   const [has2048, setHas2048] = useState(false);
   const [flipKey, setFlipKey] = useState(0);
-  const touchStartRef = useRef(null);
+
+  const swipeStartRef = useRef(null);
 
   useEffect(() => {
     const t = setInterval(() => setFlipKey((k) => k + 1), 30000);
@@ -141,23 +226,27 @@ export default function Game2048() {
   const handleMove = useCallback(
     (dir) => {
       if (gameOver) return;
-      const res = moveGrid(grid, dir);
-      if (!res.changed) return;
+      const res = moveTiles(tiles, dir);
+      if (!res.moved) return;
 
-      setPrevState({ grid: grid.map((r) => [...r]), score });
-      const withTile = addRandomTile(res.grid);
+      setPrevState({
+        tiles: tiles.map((t) => ({ ...t, isNew: false, isMerged: false })),
+        score,
+      });
+
+      const withNew = spawnRandomTile(res.tiles);
       const nextScore = score + res.gained;
-      setGrid(withTile);
+      setTiles(withNew);
       setScore(nextScore);
 
-      if (!has2048 && withTile.some((row) => row.some((v) => v >= 2048))) {
+      if (!has2048 && withNew.some((t) => t.value >= 2048)) {
         setHas2048(true);
       }
-      if (!canMove(withTile)) {
+      if (!canMoveTiles(withNew)) {
         setGameOver(true);
       }
     },
-    [grid, score, gameOver, has2048]
+    [tiles, score, gameOver, has2048]
   );
 
   useEffect(() => {
@@ -184,23 +273,40 @@ export default function Game2048() {
 
   const handleUndo = () => {
     if (!prevState) return;
-    setGrid(prevState.grid);
+    setTiles(prevState.tiles);
     setScore(prevState.score);
     setPrevState(null);
     setGameOver(false);
   };
 
   const handleRestart = () => {
-    setGrid(initGrid());
+    setTiles(initTiles());
     setScore(0);
     setPrevState(null);
     setGameOver(false);
     setHas2048(false);
   };
 
-  const titleChars = 'Game 2048'.split('').map((ch, i) => ({
-    char: ch === ' ' ? '\u00A0' : ch,
-    highlight: i >= 5,
+  const startSwipe = (x, y) => {
+    swipeStartRef.current = { x, y };
+  };
+
+  const endSwipe = (x, y) => {
+    if (!swipeStartRef.current) return;
+    const dx = x - swipeStartRef.current.x;
+    const dy = y - swipeStartRef.current.y;
+    swipeStartRef.current = null;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 22) return;
+    if (Math.abs(dx) > Math.abs(dy)) {
+      handleMove(dx > 0 ? 'right' : 'left');
+    } else {
+      handleMove(dy > 0 ? 'down' : 'up');
+    }
+  };
+
+  const titleChars = '2048'.split('').map((ch) => ({
+    char: ch,
+    highlight: true,
   }));
 
   return (
@@ -215,22 +321,36 @@ export default function Game2048() {
           display: inline-block;
           animation: duchvLetterDrop 0.48s cubic-bezier(0.22, 1, 0.36, 1) both;
         }
+        @keyframes tileSpawnPop {
+          0% { opacity: 0; transform: scale(0.15); }
+          70% { opacity: 1; transform: scale(1.08); }
+          100% { opacity: 1; transform: scale(1); }
+        }
+        @keyframes tileMergePulse {
+          0% { transform: scale(0.9); }
+          45% { transform: scale(1.16); }
+          100% { transform: scale(1); }
+        }
+        .tile-spawn-pop {
+          animation: tileSpawnPop 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+        .tile-merge-pulse {
+          animation: tileMergePulse 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
       `}</style>
 
       {/* Header */}
       <header className="flex items-center justify-between gap-2 pb-3 border-b border-slate-800/80">
         <h1
           onClick={() => setFlipKey((k) => k + 1)}
-          className="text-xl font-black tracking-tight cursor-pointer select-none flex items-center"
+          className="text-2xl font-black tracking-tight cursor-pointer select-none flex items-center"
           style={{ perspective: '420px' }}
         >
           {titleChars.map((item, idx) => (
             <span
               key={`${flipKey}-${idx}`}
-              style={{ animationDelay: `${idx * 28}ms` }}
-              className={`g2048-letter-drop ${
-                item.highlight ? 'text-amber-400' : 'text-white'
-              }`}
+              style={{ animationDelay: `${idx * 32}ms` }}
+              className="g2048-letter-drop text-amber-400"
             >
               {item.char}
             </span>
@@ -275,54 +395,86 @@ export default function Game2048() {
         </button>
       </div>
 
-      {/* 4x4 Touch & Keyboard Board */}
+      {/* 4x4 3D Touch & Keyboard Board */}
       <div
         onTouchStart={(e) => {
           const t = e.touches[0];
-          touchStartRef.current = { x: t.clientX, y: t.clientY };
+          startSwipe(t.clientX, t.clientY);
+        }}
+        onTouchMove={(e) => {
+          if (swipeStartRef.current) e.preventDefault();
         }}
         onTouchEnd={(e) => {
-          if (!touchStartRef.current) return;
           const t = e.changedTouches[0];
-          const dx = t.clientX - touchStartRef.current.x;
-          const dy = t.clientY - touchStartRef.current.y;
-          touchStartRef.current = null;
-          if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
-          if (Math.abs(dx) > Math.abs(dy)) {
-            handleMove(dx > 0 ? 'right' : 'left');
-          } else {
-            handleMove(dy > 0 ? 'down' : 'up');
-          }
+          endSwipe(t.clientX, t.clientY);
         }}
-        className="relative rounded-3xl bg-[#1E293B] border border-slate-700/80 p-3 shadow-xl touch-none select-none"
+        onMouseDown={(e) => startSwipe(e.clientX, e.clientY)}
+        onMouseUp={(e) => endSwipe(e.clientX, e.clientY)}
+        className="relative rounded-3xl bg-gradient-to-b from-slate-800 to-slate-900 border-2 border-slate-600/80 p-3 shadow-[0_14px_34px_rgba(0,0,0,0.6),inset_0_2px_4px_rgba(255,255,255,0.08)] touch-none select-none mx-auto w-full max-w-[390px]"
       >
-        <div className="grid grid-cols-4 gap-2.5">
-          {grid.map((row, r) =>
-            row.map((val, c) => {
-              const cls = TILE_STYLES[val] || 'bg-amber-500 text-white';
+        <div className="relative aspect-square w-full">
+          {/* Background Empty 3D Slots */}
+          <div className="grid grid-cols-4 grid-rows-4 gap-2.5 w-full h-full">
+            {Array.from({ length: 16 }).map((_, idx) => (
+              <div
+                key={idx}
+                className="rounded-2xl bg-slate-950/75 border border-slate-800/80 shadow-[inset_0_3px_8px_rgba(0,0,0,0.75)]"
+              />
+            ))}
+          </div>
+
+          {/* Animated Sliding 3D Tiles */}
+          <div className="absolute inset-0 pointer-events-none">
+            {tiles.map((t) => {
+              const style3d = TILE_3D_STYLES[t.value] || SUPER_TILE_STYLE;
+              const digits = String(t.value).length;
               const fontSize =
-                val >= 1024 ? 'text-xl' : val >= 128 ? 'text-2xl' : 'text-3xl';
+                digits >= 4
+                  ? 'text-xl sm:text-2xl'
+                  : digits === 3
+                  ? 'text-2xl sm:text-3xl'
+                  : 'text-3xl sm:text-4xl';
+
               return (
                 <div
-                  key={`${r}-${c}`}
-                  className={`aspect-square rounded-2xl flex items-center justify-center font-black transition-all duration-150 ${cls} ${fontSize}`}
+                  key={t.id}
+                  style={{
+                    width: 'calc((100% - 30px) / 4)',
+                    height: 'calc((100% - 30px) / 4)',
+                    transform: `translate3d(calc(${t.col} * (100% + 10px)), calc(${t.row} * (100% + 10px)), 0)`,
+                    transition: 'transform 140ms cubic-bezier(0.22, 1, 0.36, 1)',
+                    zIndex: t.isMerged ? 20 : t.isNew ? 15 : 10,
+                  }}
+                  className="absolute top-0 left-0"
                 >
-                  {val > 0 ? val : ''}
+                  <div
+                    style={{
+                      background: style3d.bg,
+                      color: style3d.text,
+                      boxShadow: style3d.shadow,
+                      textShadow: style3d.textShadow,
+                    }}
+                    className={`w-full h-full rounded-2xl flex items-center justify-center font-black tracking-tight border border-white/25 ${fontSize} ${
+                      t.isNew ? 'tile-spawn-pop' : t.isMerged ? 'tile-merge-pulse' : ''
+                    }`}
+                  >
+                    {t.value}
+                  </div>
                 </div>
               );
-            })
-          )}
+            })}
+          </div>
         </div>
 
         {gameOver && (
-          <div className="absolute inset-0 rounded-3xl bg-slate-950/85 backdrop-blur-sm flex flex-col items-center justify-center gap-3 p-4">
+          <div className="absolute inset-0 z-30 rounded-3xl bg-slate-950/85 backdrop-blur-sm flex flex-col items-center justify-center gap-3 p-4">
             <h3 className="text-2xl font-black text-rose-300">Hết nước đi!</h3>
             <p className="text-sm text-slate-300">
               Điểm của bạn: <strong className="text-amber-300">{score}</strong>
             </p>
             <button
               onClick={handleRestart}
-              className="px-6 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-sm cursor-pointer"
+              className="px-6 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-sm cursor-pointer shadow-lg"
             >
               Chơi lại
             </button>

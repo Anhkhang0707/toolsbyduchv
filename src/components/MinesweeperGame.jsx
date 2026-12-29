@@ -8,30 +8,81 @@ const LEVELS = [
 ];
 
 const NUM_COLORS = {
-  1: 'text-sky-400',
-  2: 'text-emerald-400',
-  3: 'text-rose-400',
-  4: 'text-violet-400',
-  5: 'text-amber-400',
-  6: 'text-cyan-400',
-  7: 'text-pink-400',
-  8: 'text-slate-200',
+  1: 'text-sky-400 drop-shadow-[0_1px_2px_rgba(56,189,248,0.5)]',
+  2: 'text-emerald-400 drop-shadow-[0_1px_2px_rgba(52,211,153,0.5)]',
+  3: 'text-rose-400 drop-shadow-[0_1px_2px_rgba(251,113,133,0.5)]',
+  4: 'text-violet-400 drop-shadow-[0_1px_2px_rgba(167,139,250,0.5)]',
+  5: 'text-amber-400 drop-shadow-[0_1px_2px_rgba(251,191,36,0.5)]',
+  6: 'text-cyan-300 drop-shadow-[0_1px_2px_rgba(103,232,249,0.5)]',
+  7: 'text-pink-400 drop-shadow-[0_1px_2px_rgba(244,114,182,0.5)]',
+  8: 'text-slate-100 drop-shadow-[0_1px_2px_rgba(255,255,255,0.45)]',
 };
 
-function MineGraphic({ exploded }) {
+function Mine3DGraphic({ exploded }) {
   return (
-    <svg viewBox="0 0 36 36" className={`w-[72%] h-[72%] ${exploded ? 'scale-110' : ''}`}>
-      {exploded && (
-        <circle cx="18" cy="18" r="16" fill="#FACC15" opacity="0.35" />
-      )}
-      <g stroke={exploded ? '#FFFBEB' : '#0F172A'} strokeWidth="2.8" strokeLinecap="round">
-        <line x1="18" y1="3" x2="18" y2="33" />
-        <line x1="3" y1="18" x2="33" y2="18" />
-        <line x1="7.5" y1="7.5" x2="28.5" y2="28.5" />
-        <line x1="28.5" y1="7.5" x2="7.5" y2="28.5" />
+    <svg viewBox="0 0 40 40" className={`w-[78%] h-[78%] ${exploded ? 'scale-110' : ''}`}>
+      <defs>
+        <radialGradient id="mineSphereGrad" cx="35%" cy="30%" r="65%">
+          <stop offset="0%" stopColor="#94a3b8" />
+          <stop offset="38%" stopColor="#334155" />
+          <stop offset="85%" stopColor="#0f172a" />
+          <stop offset="100%" stopColor="#020617" />
+        </radialGradient>
+        <radialGradient id="blastFireGrad" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor="#fef9c3" />
+          <stop offset="45%" stopColor="#f97316" />
+          <stop offset="100%" stopColor="#dc2626" stopOpacity="0" />
+        </radialGradient>
+      </defs>
+
+      {exploded && <circle cx="20" cy="20" r="19" fill="url(#blastFireGrad)" />}
+
+      {/* 3D Drop Shadow */}
+      <ellipse cx="21" cy="31" rx="10" ry="3.5" fill="rgba(0,0,0,0.45)" />
+
+      {/* Metal Spikes */}
+      <g stroke={exploded ? '#fef08a' : '#1e293b'} strokeWidth="3.2" strokeLinecap="round">
+        <line x1="20" y1="4" x2="20" y2="36" />
+        <line x1="4" y1="20" x2="36" y2="20" />
+        <line x1="8.5" y1="8.5" x2="31.5" y2="31.5" />
+        <line x1="31.5" y1="8.5" x2="8.5" y2="31.5" />
       </g>
-      <circle cx="18" cy="18" r="9" fill="#0F172A" stroke={exploded ? '#FEF08A' : '#334155'} strokeWidth="1.5" />
-      <circle cx="14.5" cy="14.5" r="2.5" fill="#FFFFFF" opacity="0.85" />
+
+      {/* Main 3D Metallic Sphere */}
+      <circle
+        cx="20"
+        cy="20"
+        r="10.2"
+        fill="url(#mineSphereGrad)"
+        stroke={exploded ? '#fde047' : '#475569'}
+        strokeWidth="1.2"
+      />
+      {/* Specular Highlight */}
+      <ellipse cx="16.2" cy="15.8" rx="3.2" ry="2.2" transform="rotate(-25 16.2 15.8)" fill="#ffffff" opacity="0.85" />
+    </svg>
+  );
+}
+
+function Flag3DGraphic() {
+  return (
+    <svg viewBox="0 0 36 36" className="w-[74%] h-[74%] drop-shadow-[0_2px_3px_rgba(0,0,0,0.55)]">
+      <defs>
+        <linearGradient id="flagCloth3d" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#fb7185" />
+          <stop offset="55%" stopColor="#e11d48" />
+          <stop offset="100%" stopColor="#881337" />
+        </linearGradient>
+      </defs>
+      {/* Base shadow */}
+      <ellipse cx="18" cy="30" rx="8" ry="2.4" fill="rgba(0,0,0,0.45)" />
+      {/* 3D Pedestal */}
+      <path d="M10 29 L26 29 L23 26 L13 26 Z" fill="#1e293b" stroke="#475569" strokeWidth="1" />
+      {/* Pole */}
+      <rect x="13" y="6" width="2.6" height="21" rx="1.3" fill="#e2e8f0" />
+      {/* Flag Cloth */}
+      <path d="M15.5 7 L29 12.5 L15.5 18.5 Z" fill="url(#flagCloth3d)" stroke="#fecdd3" strokeWidth="0.8" />
+      {/* Pole Top Ball */}
+      <circle cx="14.3" cy="6" r="2" fill="#facc15" />
     </svg>
   );
 }
@@ -105,7 +156,7 @@ export default function MinesweeperGame() {
   const [grid, setGrid] = useState(() => createEmptyGrid(level.rows, level.cols));
   const [firstClick, setFirstClick] = useState(true);
   const [flagMode, setFlagMode] = useState(false);
-  const [status, setStatus] = useState('playing'); // 'playing' | 'won' | 'lost'
+  const [status, setStatus] = useState('playing');
   const [seconds, setSeconds] = useState(0);
   const [flipKey, setFlipKey] = useState(0);
 
@@ -120,31 +171,33 @@ export default function MinesweeperGame() {
     return () => clearInterval(timer);
   }, [status, firstClick]);
 
-  const startNewGame = (nextId = levelId) => {
-    const cfg = LEVELS.find((l) => l.id === nextId) || LEVELS[0];
-    setLevelId(nextId);
-    setGrid(createEmptyGrid(cfg.rows, cfg.cols));
+  const startNewGame = (newLevelId = levelId) => {
+    const lv = LEVELS.find((l) => l.id === newLevelId) || LEVELS[0];
+    setLevelId(lv.id);
+    setGrid(createEmptyGrid(lv.rows, lv.cols));
     setFirstClick(true);
     setStatus('playing');
     setSeconds(0);
   };
 
-  const checkWin = (board) => {
-    for (let r = 0; r < level.rows; r++) {
-      for (let c = 0; c < level.cols; c++) {
-        if (!board[r][c].mine && !board[r][c].revealed) return false;
+  const checkWin = (board, rows, cols, mines) => {
+    let hiddenSafe = 0;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        if (!board[r][c].revealed && !board[r][c].mine) hiddenSafe++;
       }
     }
-    return true;
+    return hiddenSafe === 0;
   };
 
   const toggleFlag = (r, c) => {
-    if (status !== 'playing' || grid[r][c].revealed) return;
-    setGrid((prev) =>
-      prev.map((row, ri) =>
-        row.map((cell, ci) => (ri === r && ci === c ? { ...cell, flagged: !cell.flagged } : cell))
-      )
-    );
+    if (status !== 'playing') return;
+    setGrid((prev) => {
+      if (prev[r][c].revealed) return prev;
+      const next = prev.map((row) => row.map((cell) => ({ ...cell })));
+      next[r][c].flagged = !next[r][c].flagged;
+      return next;
+    });
   };
 
   const handleCellClick = (r, c) => {
@@ -154,40 +207,37 @@ export default function MinesweeperGame() {
       return;
     }
 
-    let currentGrid = grid;
-    if (currentGrid[r][c].flagged || currentGrid[r][c].revealed) return;
-
+    let working = grid;
     if (firstClick) {
-      currentGrid = placeMines(currentGrid, level.rows, level.cols, level.mines, r, c);
+      working = placeMines(grid, level.rows, level.cols, level.mines, r, c);
       setFirstClick(false);
     }
 
-    if (currentGrid[r][c].mine) {
-      const revealedAll = currentGrid.map((row, ri) =>
-        row.map((cell, ci) => {
-          if (ri === r && ci === c) return { ...cell, revealed: true, exploded: true };
-          if (cell.mine && !cell.flagged) return { ...cell, revealed: true };
-          if (!cell.mine && cell.flagged) return { ...cell, revealed: true };
-          return cell;
-        })
+    const target = working[r][c];
+    if (target.flagged || target.revealed) return;
+
+    if (target.mine) {
+      const lostBoard = working.map((row, rr) =>
+        row.map((cell, cc) => ({
+          ...cell,
+          revealed: cell.mine ? true : cell.revealed,
+          exploded: rr === r && cc === c,
+        }))
       );
-      setGrid(revealedAll);
+      setGrid(lostBoard);
       setStatus('lost');
       return;
     }
 
-    const nextGrid = revealFlood(currentGrid, level.rows, level.cols, r, c);
-    setGrid(nextGrid);
-    if (checkWin(nextGrid)) {
+    const next = revealFlood(working, level.rows, level.cols, r, c);
+    setGrid(next);
+    if (checkWin(next, level.rows, level.cols, level.mines)) {
       setStatus('won');
     }
   };
 
-  const flagsUsed = grid.reduce(
-    (sum, row) => sum + row.filter((cell) => cell.flagged).length,
-    0
-  );
-  const minesLeft = level.mines - flagsUsed;
+  const flagCount = grid.flat().filter((c) => c.flagged).length;
+  const minesLeft = level.mines - flagCount;
 
   const titleChars = 'Dò Mìn'.split('').map((ch, i) => ({
     char: ch === ' ' ? '\u00A0' : ch,
@@ -208,24 +258,24 @@ export default function MinesweeperGame() {
         }
         @keyframes mineBoardShake {
           0%, 100% { transform: translate(0, 0); }
-          15% { transform: translate(-5px, -3px); }
-          30% { transform: translate(5px, 3px); }
-          45% { transform: translate(-4px, 2px); }
-          60% { transform: translate(4px, -2px); }
-          75% { transform: translate(-2px, 1px); }
+          15% { transform: translate(-6px, -4px); }
+          30% { transform: translate(6px, 4px); }
+          45% { transform: translate(-5px, 3px); }
+          60% { transform: translate(5px, -3px); }
+          75% { transform: translate(-3px, 2px); }
         }
         @keyframes mineCellPop {
           0% { transform: scale(0.75); opacity: 0.5; }
           100% { transform: scale(1); opacity: 1; }
         }
         @keyframes mineBlastPulse {
-          0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.9); }
-          70% { box-shadow: 0 0 0 14px rgba(239, 68, 68, 0); }
-          100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+          0% { box-shadow: 0 0 0 0 rgba(249, 115, 22, 0.95); transform: scale(1.05); }
+          70% { box-shadow: 0 0 0 18px rgba(239, 68, 68, 0); transform: scale(1.12); }
+          100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); transform: scale(1.05); }
         }
-        .mine-board-shake { animation: mineBoardShake 0.45s ease-out; }
+        .mine-board-shake { animation: mineBoardShake 0.48s ease-out; }
         .mine-cell-pop { animation: mineCellPop 0.16s ease-out; }
-        .mine-blast { animation: mineBlastPulse 1s ease-out infinite; }
+        .mine-blast { animation: mineBlastPulse 0.9s ease-out infinite; }
       `}</style>
 
       {/* Header */}
@@ -255,7 +305,7 @@ export default function MinesweeperGame() {
               onClick={() => startNewGame(l.id)}
               className={`px-2 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
                 levelId === l.id
-                  ? 'bg-emerald-400 text-slate-950 border-emerald-300'
+                  ? 'bg-emerald-400 text-slate-950 border-emerald-300 shadow-[0_3px_0_#047857]'
                   : 'bg-slate-800/80 border-slate-700 text-slate-300 hover:text-white'
               }`}
             >
@@ -265,21 +315,21 @@ export default function MinesweeperGame() {
         </div>
       </header>
 
-      {/* Classic Minesweeper LED Counter + Smiley Face */}
-      <div className="mt-3 rounded-2xl bg-slate-900/95 border border-slate-700 px-4 py-2.5 flex items-center justify-between shadow-inner">
-        <div className="px-2.5 py-1 rounded-lg bg-black border border-slate-700 font-mono text-lg font-black text-rose-500 tracking-widest min-w-[58px] text-center">
+      {/* 3D Console Header */}
+      <div className="mt-3 rounded-2xl bg-gradient-to-b from-slate-800 to-slate-900 border-t border-slate-600/70 border-b-4 border-b-slate-950 px-4 py-2.5 flex items-center justify-between shadow-lg">
+        <div className="px-2.5 py-1 rounded-lg bg-black border border-slate-700 shadow-[inset_0_2px_6px_rgba(0,0,0,0.9)] font-mono text-lg font-black text-rose-500 tracking-widest min-w-[58px] text-center">
           {String(Math.max(-99, Math.min(999, minesLeft))).padStart(3, '0')}
         </div>
 
         <button
           onClick={() => startNewGame(levelId)}
           title="Chơi ván mới"
-          className="w-10 h-10 rounded-xl bg-slate-800 hover:bg-slate-700 border-t-2 border-l-2 border-slate-500 border-b-2 border-r-2 border-b-slate-950 border-r-slate-950 text-xl flex items-center justify-center active:scale-95 transition cursor-pointer"
+          className="w-11 h-11 rounded-xl bg-gradient-to-b from-slate-600 to-slate-800 border-t-2 border-l-2 border-slate-400/80 border-b-4 border-r-2 border-b-slate-950 border-r-slate-950 text-xl flex items-center justify-center active:translate-y-0.5 active:border-b-2 transition cursor-pointer shadow-md"
         >
           {status === 'won' ? '😎' : status === 'lost' ? '😵' : '🙂'}
         </button>
 
-        <div className="px-2.5 py-1 rounded-lg bg-black border border-slate-700 font-mono text-lg font-black text-rose-500 tracking-widest min-w-[58px] text-center">
+        <div className="px-2.5 py-1 rounded-lg bg-black border border-slate-700 shadow-[inset_0_2px_6px_rgba(0,0,0,0.9)] font-mono text-lg font-black text-rose-500 tracking-widest min-w-[58px] text-center">
           {String(Math.min(999, seconds)).padStart(3, '0')}
         </div>
       </div>
@@ -290,7 +340,7 @@ export default function MinesweeperGame() {
           onClick={() => setFlagMode(false)}
           className={`py-2 rounded-xl text-xs font-bold border flex items-center justify-center gap-1.5 cursor-pointer transition ${
             !flagMode
-              ? 'bg-sky-500/20 border-sky-400 text-sky-300'
+              ? 'bg-sky-500/25 border-sky-400 text-sky-200 shadow-[0_3px_0_#0369a1]'
               : 'bg-slate-800/70 border-slate-700 text-slate-400'
           }`}
         >
@@ -301,7 +351,7 @@ export default function MinesweeperGame() {
           onClick={() => setFlagMode(true)}
           className={`py-2 rounded-xl text-xs font-bold border flex items-center justify-center gap-1.5 cursor-pointer transition ${
             flagMode
-              ? 'bg-rose-500/20 border-rose-400 text-rose-300'
+              ? 'bg-rose-500/25 border-rose-400 text-rose-200 shadow-[0_3px_0_#9f1239]'
               : 'bg-slate-800/70 border-slate-700 text-slate-400'
           }`}
         >
@@ -310,14 +360,14 @@ export default function MinesweeperGame() {
         </button>
       </div>
 
-      {/* Board */}
+      {/* 3D Board */}
       <div
-        className={`mt-3 rounded-2xl bg-slate-950/90 border-2 border-slate-700 p-2 shadow-2xl ${
+        className={`mt-3 rounded-2xl bg-gradient-to-b from-slate-800 via-slate-900 to-slate-950 border-2 border-slate-600/80 p-2.5 shadow-[0_16px_34px_rgba(0,0,0,0.65),inset_0_2px_4px_rgba(255,255,255,0.1)] ${
           status === 'lost' ? 'mine-board-shake' : ''
         }`}
       >
         <div
-          className="grid gap-[2px]"
+          className="grid gap-[3px] p-1 rounded-xl bg-slate-950/90 shadow-[inset_0_4px_10px_rgba(0,0,0,0.85)]"
           style={{ gridTemplateColumns: `repeat(${level.cols}, minmax(0, 1fr))` }}
         >
           {grid.map((row, r) =>
@@ -331,30 +381,44 @@ export default function MinesweeperGame() {
                     e.preventDefault();
                     toggleFlag(r, c);
                   }}
-                  className={`aspect-square rounded-[4px] flex items-center justify-center font-black select-none transition cursor-pointer relative ${
+                  style={
+                    !cell.revealed && !cell.exploded
+                      ? {
+                          background: 'linear-gradient(145deg, #64748b 0%, #475569 55%, #334155 100%)',
+                          boxShadow:
+                            'inset 1.5px 1.5px 0 rgba(255,255,255,0.45), inset -1.5px -2px 0 rgba(15,23,42,0.8), 0 2px 3px rgba(0,0,0,0.45)',
+                        }
+                      : cell.revealed && !cell.exploded && !cell.mine && !wrongFlag
+                      ? {
+                          background: 'linear-gradient(145deg, #0b1220 0%, #162238 100%)',
+                          boxShadow: 'inset 0 2px 4px rgba(0,0,0,0.75)',
+                        }
+                      : undefined
+                  }
+                  className={`aspect-square rounded-[5px] flex items-center justify-center font-black select-none transition-all duration-100 cursor-pointer relative ${
                     level.cols >= 14 ? 'text-[10px]' : 'text-xs sm:text-sm'
                   } ${
                     cell.exploded
-                      ? 'bg-gradient-to-br from-orange-500 via-red-600 to-rose-700 border border-amber-300 mine-blast z-10'
+                      ? 'bg-gradient-to-br from-amber-400 via-orange-600 to-rose-700 border border-amber-200 mine-blast z-10'
                       : cell.revealed
                       ? cell.mine
-                        ? 'bg-rose-950/70 border border-rose-500/50 mine-cell-pop'
+                        ? 'bg-rose-950/85 border border-rose-500/60 mine-cell-pop shadow-inner'
                         : wrongFlag
-                        ? 'bg-rose-900/50 border border-rose-500/40'
-                        : 'bg-[#0F172A] border border-slate-800/80 mine-cell-pop'
-                      : 'bg-slate-600 hover:bg-slate-500 border-t-2 border-l-2 border-slate-400/75 border-b-[3px] border-r-[3px] border-b-slate-900 border-r-slate-900 active:scale-95'
+                        ? 'bg-rose-900/60 border border-rose-500/50'
+                        : 'border border-slate-800/80 mine-cell-pop'
+                      : 'hover:brightness-110 active:translate-y-[1px] active:brightness-95'
                   }`}
                 >
                   {cell.revealed ? (
                     wrongFlag ? (
                       <X className="w-4 h-4 text-rose-400 stroke-[3]" />
                     ) : cell.mine ? (
-                      <MineGraphic exploded={cell.exploded} />
+                      <Mine3DGraphic exploded={cell.exploded} />
                     ) : cell.adj > 0 ? (
                       <span className={NUM_COLORS[cell.adj] || 'text-white'}>{cell.adj}</span>
                     ) : null
                   ) : cell.flagged ? (
-                    <Flag className="w-3.5 h-3.5 text-rose-400 fill-rose-400 drop-shadow" />
+                    <Flag3DGraphic />
                   ) : null}
                 </button>
               );

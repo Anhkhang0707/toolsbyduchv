@@ -205,9 +205,9 @@ export default function SudokuGame() {
     return counts;
   }, [board, gameData.solution]);
 
-  const titleChars = 'Sudoku Pro'.split('').map((ch, i) => ({
+  const titleChars = 'Sudoku'.split('').map((ch, i) => ({
     char: ch === ' ' ? '\u00A0' : ch,
-    highlight: i >= 7,
+    highlight: i >= 4,
   }));
 
   return (

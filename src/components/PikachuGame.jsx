@@ -15,6 +15,7 @@ const ROWS = 9;
 const COLS = 16;
 const TOTAL_CELLS = ROWS * COLS; // 144 cells = 72 pairs
 const BASE_TIME = 300; // 300 seconds per level
+const MAX_HINTS_PER_LEVEL = 5;
 const HIGHSCORE_KEY = 'duchv_pikachu_highscore_v1';
 
 const POKEMON_SPRITES = import.meta.glob('../assets/pokemon/*.png', {
@@ -346,7 +347,8 @@ export default function PikachuGame() {
   const [level, setLevel] = useState(1);
   const [board, setBoard] = useState(() => generateInitialBoard(1));
   const [shufflesLeft, setShufflesLeft] = useState(10);
-  const [hintsLeft, setHintsLeft] = useState(50);
+  const [hintsLeft, setHintsLeft] = useState(MAX_HINTS_PER_LEVEL);
+  const [autoShuffleToast, setAutoShuffleToast] = useState(false);
   const [score, setScore] = useState(0);
   const [highScore, setHighScore] = useState(() => {
     try {
@@ -410,7 +412,7 @@ export default function PikachuGame() {
     setLevel(1);
     setBoard(generateInitialBoard(1));
     setShufflesLeft(10);
-    setHintsLeft(50);
+    setHintsLeft(MAX_HINTS_PER_LEVEL);
     setScore(0);
     setTimeLeft(BASE_TIME);
     setSelected(null);
@@ -427,6 +429,7 @@ export default function PikachuGame() {
     setLevel(nextLv);
     setBoard(generateInitialBoard(nextLv));
     setShufflesLeft((s) => s + 2);
+    setHintsLeft(MAX_HINTS_PER_LEVEL);
     setTimeLeft(Math.max(180, BASE_TIME - (nextLv - 1) * 15));
     setSelected(null);
     setMatchPath(null);
@@ -500,7 +503,8 @@ export default function PikachuGame() {
           }
 
           if (!findAnyValidPair(afterGravity)) {
-            setShufflesLeft((s) => Math.max(0, s - 1));
+            setAutoShuffleToast(true);
+            setTimeout(() => setAutoShuffleToast(false), 1800);
             return shuffleExistingTiles(afterGravity);
           }
           return afterGravity;
@@ -519,23 +523,10 @@ export default function PikachuGame() {
   const timePct = Math.max(0, Math.min(100, (timeLeft / BASE_TIME) * 100));
   const currentMode = LEVEL_MODES[(level - 1) % LEVEL_MODES.length];
 
-  const titleChars = [
-    { char: 'P', highlight: false },
-    { char: 'i', highlight: false },
-    { char: 'k', highlight: false },
-    { char: 'a', highlight: false },
-    { char: 'c', highlight: false },
-    { char: 'h', highlight: false },
-    { char: 'u', highlight: false },
-    { char: '\u00A0', highlight: false },
-    { char: 'C', highlight: true },
-    { char: 'ổ', highlight: true },
-    { char: '\u00A0', highlight: false },
-    { char: 'Đ', highlight: true },
-    { char: 'i', highlight: true },
-    { char: 'ể', highlight: true },
-    { char: 'n', highlight: true },
-  ];
+  const titleChars = 'Pikachu'.split('').map((ch, i) => ({
+    char: ch,
+    highlight: i >= 4,
+  }));
 
   // SVG path points for match line overlay (on 18x11 padded grid)
   const svgPoints = useMemo(() => {
@@ -847,6 +838,17 @@ export default function PikachuGame() {
           </div>
         </div>
       )}
+      {autoShuffleToast && (
+        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-indigo-950/95 border border-amber-400/60 text-amber-200 text-xs font-extrabold shadow-xl animate-bounce">
+          Hết đôi ghép — Đã tự động xáo lại bảng!
+        </div>
+      )}
+
+      <footer className="pt-4 pb-1 text-center">
+        <p className="text-[11px] font-medium text-slate-400 tracking-wide">
+          Designed &amp; Developed by <span className="text-slate-200 font-semibold">Duchv</span>
+        </p>
+      </footer>
     </div>
   );
 }

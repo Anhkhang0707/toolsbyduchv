@@ -10,9 +10,25 @@ import {
   ArrowLeft,
   ArrowRight,
   Crosshair,
+  Clock,
 } from 'lucide-react';
 
 const VIEW_SIZE = 15; // 15x15 viewport window sliding across infinite grid
+
+const TIME_PRESETS = [
+  { id: 0, label: 'Không giới hạn' },
+  { id: 180, label: '3 phút' },
+  { id: 300, label: '5 phút' },
+  { id: 600, label: '10 phút' },
+  { id: 900, label: '15 phút' },
+];
+
+function formatClock(sec) {
+  const s = Math.max(0, sec);
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+}
 
 const AI_LEVELS = [
   { id: 'easy', label: 'Dễ' },
@@ -104,13 +120,11 @@ function evaluatePoint(cells, r, c, player) {
   return total;
 }
 
-function pickCaroAIMove(cells, levelId) {
+function getCaroCandidates(cells) {
   const keys = Object.keys(cells);
-  if (keys.length === 0) return [7, 7];
-
+  if (keys.length === 0) return [[7, 7]];
   const candidateSet = new Set();
   const candidates = [];
-
   for (const k of keys) {
     const [r, c] = k.split(',').map(Number);
     for (let dr = -2; dr <= 2; dr++) {
@@ -125,44 +139,111 @@ function pickCaroAIMove(cells, levelId) {
       }
     }
   }
+  return candidates;
+}
 
-  if (candidates.length === 0) return [7, 7];
-  if (levelId === 'easy' && Math.random() < 0.4) {
-    return candidates[Math.floor(Math.random() * candidates.length)];
+function scoreCandidatesFor(cells, candidates, player, defWeight) {
+  const opp = player === 'O' ? 'X' : 'O';
+  return candidates
+    .map(([r, c]) => {
+      const atk = evaluatePoint(cells, r, c, player);
+      const def = evaluatePoint(cells, r, c, opp);
+      return { r, c, atk, def, score: atk + def * defWeight };
+    })
+    .sort((a, b) => b.score - a.score);
+}
+
+function minimaxCaro(cells, depth, alpha, beta, maximizing, defWeight, branchLimit) {
+  const candidates = getCaroCandidates(cells);
+  const player = maximizing ? 'O' : 'X';
+  const ranked = scoreCandidatesFor(cells, candidates, player, defWeight).slice(0, branchLimit);
+  if (ranked.length === 0) return 0;
+
+  if (ranked[0].atk >= 100000) return maximizing ? 900000 + depth * 1000 : -900000 - depth * 1000;
+  if (depth <= 1) {
+    const top = ranked[0];
+    return maximizing ? top.score : -top.score;
   }
+
+  if (maximizing) {
+    let best = -Infinity;
+    for (const item of ranked) {
+      const nk = keyOf(item.r, item.c);
+      cells[nk] = 'O';
+      const ev = minimaxCaro(cells, depth - 1, alpha, beta, false, defWeight, branchLimit);
+      delete cells[nk];
+      if (ev > best) best = ev;
+      if (ev > alpha) alpha = ev;
+      if (beta <= alpha) break;
+    }
+    return best;
+  } else {
+    let best = Infinity;
+    for (const item of ranked) {
+      const nk = keyOf(item.r, item.c);
+      cells[nk] = 'X';
+      const ev = minimaxCaro(cells, depth - 1, alpha, beta, true, defWeight, branchLimit);
+      delete cells[nk];
+      if (ev < best) best = ev;
+      if (ev < beta) beta = ev;
+      if (beta <= alpha) break;
+    }
+    return best;
+  }
+}
+
+function pickCaroAIMove(cells, levelId) {
+  const candidates = getCaroCandidates(cells);
+  if (candidates.length === 0) return [7, 7];
 
   const defWeight =
     levelId === 'easy'
-      ? 0.55
+      ? 0.72
       : levelId === 'normal'
-      ? 0.85
-      : levelId === 'hard'
       ? 1.05
-      : levelId === 'super'
+      : levelId === 'hard'
       ? 1.15
-      : 1.25;
+      : levelId === 'super'
+      ? 1.25
+      : 1.35;
+
+  const ranked = scoreCandidatesFor(cells, candidates, 'O', defWeight);
+
+  // Instant win or must-block-5
+  if (ranked[0].atk >= 100000) return [ranked[0].r, ranked[0].c];
+  const mustBlock = ranked.find((x) => x.def >= 100000);
+  if (mustBlock && levelId !== 'easy') return [mustBlock.r, mustBlock.c];
+
+  if (levelId === 'easy') {
+    const pool = ranked.slice(0, Math.min(3, ranked.length));
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    return [pick.r, pick.c];
+  }
+
+  if (levelId === 'normal') {
+    return [ranked[0].r, ranked[0].c];
+  }
+
+  const depth = levelId === 'hard' ? 2 : levelId === 'super' ? 3 : 4;
+  const branchLimit = levelId === 'hard' ? 10 : levelId === 'super' ? 8 : 7;
+  const rootPool = ranked.slice(0, branchLimit);
 
   let bestScore = -Infinity;
   let bestMoves = [];
 
-  for (const [r, c] of candidates) {
-    const atk = evaluatePoint(cells, r, c, 'O');
-    const def = evaluatePoint(cells, r, c, 'X');
-    let score = atk + def * defWeight;
+  for (const item of rootPool) {
+    const nk = keyOf(item.r, item.c);
+    cells[nk] = 'O';
+    const ev =
+      item.score * 0.25 +
+      minimaxCaro(cells, depth - 1, -Infinity, Infinity, false, defWeight, branchLimit);
+    delete cells[nk];
 
-    if (levelId === 'grandmaster' || levelId === 'super') {
-      const nk = keyOf(r, c);
-      cells[nk] = 'O';
-      const nextAtk = evaluatePoint(cells, r, c, 'O');
-      delete cells[nk];
-      score += nextAtk * 0.25;
-    }
-
-    if (score > bestScore) {
-      bestScore = score;
-      bestMoves = [[r, c]];
-    } else if (score === bestScore) {
-      bestMoves.push([r, c]);
+    if (ev > bestScore) {
+      bestScore = ev;
+      bestMoves = [[item.r, item.c]];
+    } else if (ev === bestScore) {
+      bestMoves.push([item.r, item.c]);
     }
   }
 
@@ -178,6 +259,9 @@ export default function CaroGame() {
   const [history, setHistory] = useState([]);
   const [winLine, setWinLine] = useState(null);
   const [winner, setWinner] = useState(null);
+  const [timeoutReason, setTimeoutReason] = useState(false);
+  const [timeLimit, setTimeLimit] = useState(300);
+  const [clocks, setClocks] = useState({ X: 300, O: 300 });
   const [viewOffset, setViewOffset] = useState({ r: 0, c: 0 }); // top-left of 15x15 viewport
   const [flipKey, setFlipKey] = useState(0);
 
@@ -188,6 +272,22 @@ export default function CaroGame() {
     const t = setInterval(() => setFlipKey((k) => k + 1), 30000);
     return () => clearInterval(t);
   }, []);
+
+  useEffect(() => {
+    if (vsAI || winner || timeLimit <= 0 || history.length === 0) return;
+    const timer = setInterval(() => {
+      setClocks((prev) => {
+        const cur = prev[turn];
+        if (cur <= 1) {
+          setTimeoutReason(true);
+          setWinner(turn === 'X' ? 'O' : 'X');
+          return { ...prev, [turn]: 0 };
+        }
+        return { ...prev, [turn]: cur - 1 };
+      });
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [vsAI, winner, timeLimit, turn, history.length]);
 
   const lastMove = history[history.length - 1] || null;
 
@@ -248,13 +348,16 @@ export default function CaroGame() {
     setTurn(nextHist.length % 2 === 0 ? 'X' : 'O');
   };
 
-  const resetGame = (aiMode = vsAI) => {
+  const resetGame = (aiMode = vsAI, nextTimeLimit = timeLimit) => {
     setVsAI(aiMode);
+    setTimeLimit(nextTimeLimit);
+    setClocks({ X: nextTimeLimit, O: nextTimeLimit });
     setCells({});
     setTurn('X');
     setHistory([]);
     setWinLine(null);
     setWinner(null);
+    setTimeoutReason(false);
     setViewOffset({ r: 0, c: 0 });
   };
 
@@ -264,7 +367,7 @@ export default function CaroGame() {
 
   const isWinCell = (r, c) => winLine?.some(([wr, wc]) => wr === r && wc === c);
 
-  const titleChars = 'Cờ Caro Vô Hạn'.split('').map((ch, i) => ({
+  const titleChars = 'Cờ Caro'.split('').map((ch, i) => ({
     char: ch === ' ' ? '\u00A0' : ch,
     highlight: i >= 3,
   }));
@@ -365,9 +468,9 @@ export default function CaroGame() {
         </button>
       </div>
 
-      {/* 5 AI Levels + Rule Toggle */}
+      {/* 5 AI Levels + Rule Toggle OR 2P Time Control */}
       <div className="flex flex-wrap items-center justify-between gap-1.5 pt-2">
-        {vsAI && (
+        {vsAI ? (
           <div className="flex flex-wrap gap-1">
             {AI_LEVELS.map((lv) => (
               <button
@@ -385,6 +488,23 @@ export default function CaroGame() {
               </button>
             ))}
           </div>
+        ) : (
+          <div className="flex flex-wrap items-center gap-1">
+            <Clock className="w-3.5 h-3.5 text-sky-300 mr-0.5" />
+            {TIME_PRESETS.map((tp) => (
+              <button
+                key={tp.id}
+                onClick={() => resetGame(false, tp.id)}
+                className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
+                  timeLimit === tp.id
+                    ? 'bg-sky-400 text-slate-950 border-sky-300'
+                    : 'bg-slate-800/70 border-slate-700 text-slate-300'
+                }`}
+              >
+                {tp.label}
+              </button>
+            ))}
+          </div>
         )}
 
         <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-300 cursor-pointer ml-auto">
@@ -397,6 +517,31 @@ export default function CaroGame() {
           <span>Chặn 2 đầu</span>
         </label>
       </div>
+
+      {!vsAI && timeLimit > 0 && (
+        <div className="grid grid-cols-2 gap-2 pt-2">
+          <div
+            className={`px-3 py-1.5 rounded-xl border flex items-center justify-between text-xs font-bold ${
+              turn === 'X' && !winner
+                ? 'bg-sky-500 text-slate-950 border-sky-300 shadow-md'
+                : 'bg-slate-800/80 text-slate-300 border-slate-700'
+            }`}
+          >
+            <span>Quân X</span>
+            <span className="font-mono text-sm font-black">{formatClock(clocks.X)}</span>
+          </div>
+          <div
+            className={`px-3 py-1.5 rounded-xl border flex items-center justify-between text-xs font-bold ${
+              turn === 'O' && !winner
+                ? 'bg-rose-500 text-white border-rose-300 shadow-md'
+                : 'bg-slate-800/80 text-slate-300 border-slate-700'
+            }`}
+          >
+            <span>Quân O</span>
+            <span className="font-mono text-sm font-black">{formatClock(clocks.O)}</span>
+          </div>
+        </div>
+      )}
 
       {/* Infinite Pan Controls */}
       <div className="flex items-center justify-between gap-1.5 pt-2">
@@ -545,7 +690,9 @@ export default function CaroGame() {
         <div className="mt-3 rounded-2xl bg-sky-500/20 border border-sky-400/50 p-3.5 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-sm font-extrabold text-white">
             <Trophy className="w-4 h-4 text-amber-300" />
-            <span>Quân {winner} thắng!</span>
+            <span>
+              Quân {winner} thắng!{timeoutReason ? ` (Quân ${winner === 'X' ? 'O' : 'X'} hết giờ)` : ''}
+            </span>
           </div>
           <button
             onClick={() => resetGame(vsAI)}

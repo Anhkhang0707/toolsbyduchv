@@ -1,5 +1,20 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { RotateCcw, Bot, Users, Trophy } from 'lucide-react';
+import { RotateCcw, Bot, Users, Trophy, Undo2, Clock } from 'lucide-react';
+
+const TIME_PRESETS = [
+  { id: 0, label: 'Không giới hạn' },
+  { id: 180, label: '3 phút' },
+  { id: 300, label: '5 phút' },
+  { id: 600, label: '10 phút' },
+  { id: 900, label: '15 phút' },
+];
+
+function formatClock(sec) {
+  const s = Math.max(0, sec);
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+}
 
 // r: Red (bottom, rows 5..9), b: Black (top, rows 0..4)
 // Types: K (Tuong), A (Si), E (Tuong/Ele), R (Xe), H (Ma), C (Phao), P (Tot)
@@ -227,7 +242,9 @@ function evaluateBoard(board) {
       let val = PIECE_VALUES[p[1]] || 0;
       if (p[1] === 'P') {
         const crossed = p[0] === 'b' ? r >= 5 : r <= 4;
-        if (crossed) val += 80;
+        if (crossed) val += 95 + (p[0] === 'b' ? (r - 5) * 12 : (4 - r) * 12);
+      } else if (p[1] === 'R' || p[1] === 'C') {
+        if (c === 4) val += 18;
       }
       const centerBonus = (4 - Math.abs(4 - c)) * 5;
       score += p[0] === 'b' ? val + centerBonus : -(val + centerBonus);
@@ -252,7 +269,7 @@ function orderXqMoves(board, moves) {
   });
 }
 
-function minimaxXiangqi(board, depth, alpha, beta, maximizing) {
+function minimaxXiangqi(board, depth, alpha, beta, maximizing, branchLimit = 24) {
   const color = maximizing ? 'b' : 'r';
   const moves = getAllLegalMoves(board, color);
   if (moves.length === 0) {
@@ -261,14 +278,13 @@ function minimaxXiangqi(board, depth, alpha, beta, maximizing) {
   if (depth === 0) return evaluateBoard(board);
 
   const ordered = orderXqMoves(board, moves);
-  // Limit branching on deep search for snappy mobile UI
-  const candidates = depth >= 3 ? ordered.slice(0, 24) : ordered;
+  const candidates = depth >= 3 ? ordered.slice(0, branchLimit) : ordered.slice(0, Math.max(branchLimit, 28));
 
   if (maximizing) {
     let maxEval = -Infinity;
     for (const m of candidates) {
       const next = applyMove(board, m.r1, m.c1, m.r2, m.c2);
-      const ev = minimaxXiangqi(next, depth - 1, alpha, beta, false);
+      const ev = minimaxXiangqi(next, depth - 1, alpha, beta, false, branchLimit);
       if (ev > maxEval) maxEval = ev;
       if (ev > alpha) alpha = ev;
       if (beta <= alpha) break;
@@ -278,7 +294,7 @@ function minimaxXiangqi(board, depth, alpha, beta, maximizing) {
     let minEval = Infinity;
     for (const m of candidates) {
       const next = applyMove(board, m.r1, m.c1, m.r2, m.c2);
-      const ev = minimaxXiangqi(next, depth - 1, alpha, beta, true);
+      const ev = minimaxXiangqi(next, depth - 1, alpha, beta, true, branchLimit);
       if (ev < minEval) minEval = ev;
       if (ev < beta) beta = ev;
       if (beta <= alpha) break;
@@ -291,29 +307,47 @@ function pickBestAIMove(board, levelId = 'normal') {
   const moves = getAllLegalMoves(board, 'b');
   if (moves.length === 0) return null;
 
+  const ordered = orderXqMoves(board, moves);
+
   if (levelId === 'easy') {
-    const captures = moves.filter((m) => board[m.r2][m.c2]);
-    if (captures.length > 0 && Math.random() < 0.45) {
-      return captures[Math.floor(Math.random() * captures.length)];
-    }
-    return moves[Math.floor(Math.random() * moves.length)];
+    const scored = ordered.slice(0, 18).map((m) => {
+      const next = applyMove(board, m.r1, m.c1, m.r2, m.c2);
+      return { m, s: evaluateBoard(next) };
+    });
+    scored.sort((a, b) => b.s - a.s);
+    const pool = scored.slice(0, Math.min(4, scored.length));
+    return pool[Math.floor(Math.random() * pool.length)].m;
   }
 
-  let depth = 1;
-  if (levelId === 'hard') depth = 2;
-  else if (levelId === 'super') depth = 3;
-  else if (levelId === 'grandmaster') depth = 3;
+  let depth = 2;
+  let branchLimit = 24;
+  let rootCandidates = ordered;
 
-  const ordered = orderXqMoves(board, moves);
-  const candidates = levelId === 'super' ? ordered.slice(0, 24) : ordered;
+  if (levelId === 'normal') {
+    depth = 2;
+    branchLimit = 24;
+  } else if (levelId === 'hard') {
+    depth = 3;
+    branchLimit = 18;
+    rootCandidates = ordered.slice(0, 22);
+  } else if (levelId === 'super') {
+    depth = 3;
+    branchLimit = 26;
+    rootCandidates = ordered.slice(0, 28);
+  } else if (levelId === 'grandmaster') {
+    depth = 4;
+    branchLimit = 14;
+    rootCandidates = ordered.slice(0, 18);
+  }
+
   let bestScore = -Infinity;
   let bestMoves = [];
 
-  for (const m of candidates) {
+  for (const m of rootCandidates) {
     const next = applyMove(board, m.r1, m.c1, m.r2, m.c2);
-    let score = minimaxXiangqi(next, depth - 1, -Infinity, Infinity, false);
-    if (levelId === 'grandmaster' && isKingInCheck(next, 'r')) {
-      score += 45;
+    let score = minimaxXiangqi(next, depth - 1, -Infinity, Infinity, false, branchLimit);
+    if ((levelId === 'super' || levelId === 'grandmaster') && isKingInCheck(next, 'r')) {
+      score += 55;
     }
     if (score > bestScore) {
       bestScore = score;
@@ -332,13 +366,33 @@ export default function XiangqiGame() {
   const [aiLevel, setAiLevel] = useState('normal');
   const [selected, setSelected] = useState(null);
   const [lastMove, setLastMove] = useState(null);
+  const [history, setHistory] = useState([]);
   const [winner, setWinner] = useState(null);
+  const [timeoutReason, setTimeoutReason] = useState(false);
+  const [timeLimit, setTimeLimit] = useState(300);
+  const [clocks, setClocks] = useState({ r: 300, b: 300 });
   const [flipKey, setFlipKey] = useState(0);
 
   useEffect(() => {
     const t = setInterval(() => setFlipKey((k) => k + 1), 30000);
     return () => clearInterval(t);
   }, []);
+
+  useEffect(() => {
+    if (vsAI || winner || timeLimit <= 0 || history.length === 0) return;
+    const timer = setInterval(() => {
+      setClocks((prev) => {
+        const cur = prev[turn];
+        if (cur <= 1) {
+          setTimeoutReason(true);
+          setWinner(turn === 'r' ? 'b' : 'r');
+          return { ...prev, [turn]: 0 };
+        }
+        return { ...prev, [turn]: cur - 1 };
+      });
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [vsAI, winner, timeLimit, turn, history.length]);
 
   const legalMoves = useMemo(() => {
     if (!selected) return [];
@@ -348,6 +402,14 @@ export default function XiangqiGame() {
   const inCheck = useMemo(() => isKingInCheck(board, turn), [board, turn]);
 
   const executeMove = (r1, c1, r2, c2) => {
+    setHistory((prev) => [
+      ...prev,
+      {
+        board: board.map((row) => [...row]),
+        turn,
+        lastMove,
+      },
+    ]);
     const nextBoard = applyMove(board, r1, c1, r2, c2);
     const nextTurn = turn === 'r' ? 'b' : 'r';
     setBoard(nextBoard);
@@ -392,13 +454,30 @@ export default function XiangqiGame() {
     }
   };
 
-  const resetGame = (aiMode = vsAI) => {
+  const handleUndo = () => {
+    if (history.length === 0 || winner) return;
+    if (vsAI && turn === 'b') return;
+    const stepsBack = vsAI && turn === 'r' && history.length >= 2 ? 2 : 1;
+    const targetIdx = history.length - stepsBack;
+    const snap = history[targetIdx];
+    setBoard(snap.board);
+    setTurn(snap.turn);
+    setLastMove(snap.lastMove);
+    setHistory(history.slice(0, targetIdx));
+    setSelected(null);
+  };
+
+  const resetGame = (aiMode = vsAI, nextTimeLimit = timeLimit) => {
     setVsAI(aiMode);
+    setTimeLimit(nextTimeLimit);
+    setClocks({ r: nextTimeLimit, b: nextTimeLimit });
     setBoard(createInitialBoard());
     setTurn('r');
     setSelected(null);
     setLastMove(null);
+    setHistory([]);
     setWinner(null);
+    setTimeoutReason(false);
   };
 
   const titleChars = 'Cờ Tướng'.split('').map((ch, i) => ({
@@ -481,15 +560,26 @@ export default function XiangqiGame() {
         </div>
 
         <button
+          onClick={handleUndo}
+          disabled={history.length === 0 || !!winner || (vsAI && turn === 'b')}
+          title="Lùi nước"
+          className="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 border border-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1 cursor-pointer"
+        >
+          <Undo2 className="w-3.5 h-3.5" />
+          <span>Lùi</span>
+        </button>
+
+        <button
           onClick={() => resetGame(vsAI)}
+          title="Ván mới"
           className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white cursor-pointer"
         >
           <RotateCcw className="w-4 h-4" />
         </button>
       </div>
 
-      {/* 5 Difficulty Levels */}
-      {vsAI && (
+      {/* 5 Difficulty Levels (vsAI) or Time Control (2P) */}
+      {vsAI ? (
         <div className="flex flex-wrap gap-1.5 pt-2">
           {AI_LEVELS.map((lv) => (
             <button
@@ -506,6 +596,49 @@ export default function XiangqiGame() {
               {lv.label}
             </button>
           ))}
+        </div>
+      ) : (
+        <div className="pt-2 space-y-2">
+          <div className="flex flex-wrap items-center gap-1">
+            <Clock className="w-3.5 h-3.5 text-rose-300 mr-0.5" />
+            {TIME_PRESETS.map((tp) => (
+              <button
+                key={tp.id}
+                onClick={() => resetGame(false, tp.id)}
+                className={`px-2 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
+                  timeLimit === tp.id
+                    ? 'bg-rose-400 text-slate-950 border-rose-300'
+                    : 'bg-slate-800/70 border-slate-700 text-slate-300 hover:text-white'
+                }`}
+              >
+                {tp.label}
+              </button>
+            ))}
+          </div>
+          {timeLimit > 0 && (
+            <div className="grid grid-cols-2 gap-2">
+              <div
+                className={`px-3 py-1.5 rounded-xl border flex items-center justify-between text-xs font-bold ${
+                  turn === 'r' && !winner
+                    ? 'bg-rose-500 text-white border-rose-300 shadow-md'
+                    : 'bg-slate-800/80 text-slate-300 border-slate-700'
+                }`}
+              >
+                <span>Đỏ</span>
+                <span className="font-mono text-sm font-black">{formatClock(clocks.r)}</span>
+              </div>
+              <div
+                className={`px-3 py-1.5 rounded-xl border flex items-center justify-between text-xs font-bold ${
+                  turn === 'b' && !winner
+                    ? 'bg-slate-200 text-slate-950 border-white shadow-md'
+                    : 'bg-slate-800/80 text-slate-300 border-slate-700'
+                }`}
+              >
+                <span>Đen</span>
+                <span className="font-mono text-sm font-black">{formatClock(clocks.b)}</span>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -637,7 +770,15 @@ export default function XiangqiGame() {
         <div className="mt-3 rounded-2xl bg-rose-500/20 border border-rose-400/50 p-3.5 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-sm font-extrabold text-white">
             <Trophy className="w-4 h-4 text-amber-300" />
-            <span>{winner === 'r' ? 'Đỏ thắng!' : 'Đen thắng!'}</span>
+            <span>
+              {winner === 'r'
+                ? timeoutReason
+                  ? 'Đỏ thắng! (Đen hết giờ)'
+                  : 'Đỏ thắng!'
+                : timeoutReason
+                ? 'Đen thắng! (Đỏ hết giờ)'
+                : 'Đen thắng!'}
+            </span>
           </div>
           <button
             onClick={() => resetGame(vsAI)}
