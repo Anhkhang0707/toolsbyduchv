@@ -182,20 +182,23 @@ export default function App() {
     }
   };
 
+  const isPortal = currentApp === 'portal';
   const isWideApp = currentApp === 'scoreboard' || currentApp === 'pikachu';
 
   return (
     <div
       className={`min-h-screen bg-[#060911] flex justify-center ${
-        isWideApp ? 'sm:py-0 sm:px-0' : 'sm:py-6 sm:px-4'
+        isWideApp || isPortal ? 'sm:py-0 sm:px-0 md:py-4 md:px-4' : 'sm:py-6 sm:px-4'
       }`}
     >
-      {/* Mobile App Container */}
+      {/* Responsive Container: Mobile 1-col / Desktop wide grid for Portal */}
       <div
         className={`w-full min-h-screen bg-[#0F172A] flex flex-col relative overflow-x-hidden ${
-          isWideApp
-            ? 'max-w-[960px] sm:min-h-screen'
-            : 'max-w-[440px] sm:min-h-[820px] sm:rounded-[36px] sm:border sm:border-slate-800/90 sm:shadow-[0_20px_80px_rgba(0,0,0,0.75)]'
+          isPortal
+            ? 'max-w-[440px] md:max-w-6xl md:min-h-[calc(100vh-2rem)] md:rounded-[28px] md:border md:border-slate-800/90 md:shadow-[0_20px_80px_rgba(0,0,0,0.75)]'
+            : isWideApp
+            ? 'max-w-[960px] sm:min-h-screen md:rounded-[28px] md:border md:border-slate-800/90'
+            : 'max-w-[440px] md:max-w-[520px] sm:min-h-[820px] sm:rounded-[36px] sm:border sm:border-slate-800/90 sm:shadow-[0_20px_80px_rgba(0,0,0,0.75)]'
         }`}
       >
         {/* Top Portal Switcher Bar when inside an app (chỉ hiện ở bản Portal/Studio) */}
