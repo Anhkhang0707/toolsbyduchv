@@ -217,7 +217,7 @@ export default function App() {
     >
       {/* Responsive Container: Mobile 1-col / Desktop wide full-fit for Portal & Games */}
       <div
-        className={`w-full min-h-screen bg-[#0F172A] flex flex-col relative overflow-x-hidden ${
+        className={`w-full min-h-screen bg-[#0F172A] flex flex-col relative overflow-x-clip ${
           isPortal || GAME_IDS.has(currentApp)
             ? 'max-w-[440px] md:max-w-[96vw] xl:max-w-7xl md:min-h-[calc(100vh-1.5rem)] md:rounded-[24px] md:border md:border-slate-800/90 md:shadow-[0_20px_80px_rgba(0,0,0,0.75)]'
             : currentApp === 'scoreboard'
