@@ -343,6 +343,9 @@ export default function AppsPortal({ onOpenApp, isStudioMode = false }) {
       category: 'Game Trí Tuệ • Nối thú',
       description: 'Nối cặp hình giống nhau tối đa 3 đoạn thẳng trên bảng 16×9.',
       emoji: '⚡',
+      apkUrl: '/downloads/Pikachu.apk',
+      apkFileName: 'Pikachu.apk',
+      apkSize: '3.90 MB',
       glowColor: 'rgba(250, 204, 21, 0.24)',
       rippleColor: 'rgba(250, 204, 21, 0.36)',
       accentClass:
@@ -358,6 +361,9 @@ export default function AppsPortal({ onOpenApp, isStudioMode = false }) {
       category: 'Game Trí Tuệ • Logic',
       description: 'Giải số 9×9 nhiều cấp độ, ghi chú nháp & gợi ý.',
       emoji: '🔢',
+      apkUrl: '/downloads/Sudoku.apk',
+      apkFileName: 'Sudoku.apk',
+      apkSize: '3.95 MB',
       glowColor: 'rgba(34, 211, 238, 0.24)',
       rippleColor: 'rgba(34, 211, 238, 0.36)',
       accentClass:
@@ -373,6 +379,9 @@ export default function AppsPortal({ onOpenApp, isStudioMode = false }) {
       category: 'Game Trí Tuệ • Ghép số',
       description: 'Trượt ghép các ô số đạt mốc 2048, hỗ trợ lùi bước.',
       emoji: '🟨',
+      apkUrl: '/downloads/Game2048.apk',
+      apkFileName: 'Game2048.apk',
+      apkSize: '3.90 MB',
       glowColor: 'rgba(251, 191, 36, 0.24)',
       rippleColor: 'rgba(251, 191, 36, 0.36)',
       accentClass:
@@ -388,6 +397,9 @@ export default function AppsPortal({ onOpenApp, isStudioMode = false }) {
       category: 'Game Trí Tuệ • Cổ điển',
       description: 'Lật ô suy luận vị trí mìn & cắm cờ, 3 cấp độ.',
       emoji: '💣',
+      apkUrl: '/downloads/DoMin.apk',
+      apkFileName: 'DoMin.apk',
+      apkSize: '3.91 MB',
       glowColor: 'rgba(16, 185, 129, 0.24)',
       rippleColor: 'rgba(16, 185, 129, 0.36)',
       accentClass:
@@ -403,6 +415,9 @@ export default function AppsPortal({ onOpenApp, isStudioMode = false }) {
       category: 'Game Trí Tuệ • Đối kháng',
       description: 'Đấu trí với máy hoặc 2 người trên cùng thiết bị.',
       emoji: '♟️',
+      apkUrl: '/downloads/CoVua.apk',
+      apkFileName: 'CoVua.apk',
+      apkSize: '3.92 MB',
       glowColor: 'rgba(139, 92, 246, 0.24)',
       rippleColor: 'rgba(139, 92, 246, 0.36)',
       accentClass:
@@ -418,6 +433,9 @@ export default function AppsPortal({ onOpenApp, isStudioMode = false }) {
       category: 'Game Trí Tuệ • Đối kháng',
       description: 'Bàn cờ gỗ truyền thống, đấu với máy hoặc 2 người.',
       emoji: '🏮',
+      apkUrl: '/downloads/CoTuong.apk',
+      apkFileName: 'CoTuong.apk',
+      apkSize: '3.96 MB',
       glowColor: 'rgba(244, 63, 94, 0.24)',
       rippleColor: 'rgba(244, 63, 94, 0.36)',
       accentClass:
@@ -433,6 +451,9 @@ export default function AppsPortal({ onOpenApp, isStudioMode = false }) {
       category: 'Game Trí Tuệ • Đối kháng',
       description: 'Bàn cờ vô hạn kéo 4 hướng, 5 mức độ AI hoặc 2 người.',
       emoji: '⭕',
+      apkUrl: '/downloads/CoCaro.apk',
+      apkFileName: 'CoCaro.apk',
+      apkSize: '3.89 MB',
       glowColor: 'rgba(56, 189, 248, 0.24)',
       rippleColor: 'rgba(56, 189, 248, 0.36)',
       accentClass:
@@ -448,6 +469,9 @@ export default function AppsPortal({ onOpenApp, isStudioMode = false }) {
       category: 'Game Trí Tuệ • Giải đố',
       description: '60 màn 3D từ Dễ đến Siêu khó, hỗ trợ lùi bước.',
       emoji: '📦',
+      apkUrl: '/downloads/Sokoban.apk',
+      apkFileName: 'Sokoban.apk',
+      apkSize: '3.88 MB',
       glowColor: 'rgba(245, 158, 11, 0.24)',
       rippleColor: 'rgba(245, 158, 11, 0.36)',
       accentClass:
@@ -463,6 +487,9 @@ export default function AppsPortal({ onOpenApp, isStudioMode = false }) {
       category: 'Game Trí Tuệ • Nối cầu',
       description: '30 màn nối cầu giữa các đảo trên biển 3D sắc nét.',
       emoji: '🌉',
+      apkUrl: '/downloads/Hashiwokakero.apk',
+      apkFileName: 'Hashiwokakero.apk',
+      apkSize: '3.90 MB',
       glowColor: 'rgba(34, 211, 238, 0.24)',
       rippleColor: 'rgba(34, 211, 238, 0.36)',
       accentClass:
