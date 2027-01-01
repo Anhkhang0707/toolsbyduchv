@@ -452,21 +452,14 @@ export default function PikachuGame() {
     setCombo(0);
   }, []);
 
-  // Stable 1s polling sync for Solo mode (does not reset on every click)
+  // Poll room state via GET every 1.2s (no KV writes -> never hits 429!)
   useEffect(() => {
     if (!soloRoom?.code || !onlineUser?.key || soloRoom.status === 'finished') return;
     const roomCode = soloRoom.code;
     const currentSeed = soloRoom.seed;
     const timer = setInterval(async () => {
       try {
-        const rem = countRemainingTiles(boardRef.current);
-        const data = await apiPikachuRoom({
-          action: 'sync',
-          code: roomCode,
-          userKey: onlineUser.key,
-          score: scoreRef.current,
-          remaining: rem,
-        });
+        const data = await apiGetPikachuRoom(roomCode);
         if (data?.room) {
           if (data.room.seed !== currentSeed && data.room.status === 'playing') {
             handleSoloStarted(data.room, data.serverNow);
@@ -482,7 +475,7 @@ export default function PikachuGame() {
       } catch {
         // ignore transient errors
       }
-    }, 1000);
+    }, 1200);
     return () => clearInterval(timer);
   }, [soloRoom?.code, soloRoom?.status, soloRoom?.seed, onlineUser?.key, handleSoloStarted]);
 
@@ -678,6 +671,19 @@ export default function PikachuGame() {
       }
 
       setScore(nextScore);
+      if (soloRoom && onlineUser && remaining > 0) {
+        apiPikachuRoom({
+          action: 'sync',
+          code: soloRoom.code,
+          userKey: onlineUser.key,
+          score: nextScore,
+          remaining,
+        })
+          .then((d) => {
+            if (d?.room) setSoloRoom(d.room);
+          })
+          .catch(() => {});
+      }
       if (!soloRoom) {
         setTimeLeft((t) => Math.min(BASE_TIME, t + 2));
       }
