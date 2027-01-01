@@ -10,6 +10,8 @@ import {
   Lightbulb,
   X,
   Swords,
+  LogOut,
+  Clock,
 } from 'lucide-react';
 import PikachuSoloModal from './PikachuSoloModal';
 import { apiPikachuRoom, apiGetPikachuRoom, loadLocalUser } from '../utils/onlineApi';
@@ -58,9 +60,9 @@ const LEVEL_MODES = [
   { name: 'Dồn vào giữa (ngang)', type: 'center_h' },
 ];
 
-// Create padded matrix (ROWS+2) x (COLS+2) where 0 = empty
-function createEmptyBoard() {
-  return Array.from({ length: ROWS + 2 }, () => Array(COLS + 2).fill(0));
+// Create padded matrix (rows+2) x (cols+2) where 0 = empty
+function createEmptyBoard(rows = ROWS, cols = COLS) {
+  return Array.from({ length: rows + 2 }, () => Array(cols + 2).fill(0));
 }
 
 function cloneBoard(board) {
@@ -119,9 +121,12 @@ function findConnectionPath(board, p1, p2) {
     return [p1, corner2, p2];
   }
 
-  // 2 turns (Z-shape or U-shape, including outer padding row 0 / ROWS+1 and col 0 / COLS+1)
+  const rows = board.length - 2;
+  const cols = board[0].length - 2;
+
+  // 2 turns (Z-shape or U-shape, including outer padding row 0 / rows+1 and col 0 / cols+1)
   // Scan horizontally from p1 to every col c
-  for (let c = 0; c <= COLS + 1; c++) {
+  for (let c = 0; c <= cols + 1; c++) {
     if (c === p1.c || c === p2.c) continue;
     if (
       board[p1.r][c] === 0 &&
@@ -135,7 +140,7 @@ function findConnectionPath(board, p1, p2) {
   }
 
   // Scan vertically from p1 to every row r
-  for (let r = 0; r <= ROWS + 1; r++) {
+  for (let r = 0; r <= rows + 1; r++) {
     if (r === p1.r || r === p2.r) continue;
     if (
       board[r][p1.c] === 0 &&
@@ -152,9 +157,11 @@ function findConnectionPath(board, p1, p2) {
 }
 
 function findAnyValidPair(board) {
+  const rows = board.length - 2;
+  const cols = board[0].length - 2;
   const byType = new Map();
-  for (let r = 1; r <= ROWS; r++) {
-    for (let c = 1; c <= COLS; c++) {
+  for (let r = 1; r <= rows; r++) {
+    for (let c = 1; c <= cols; c++) {
       const v = board[r][c];
       if (!v) continue;
       if (!byType.has(v)) byType.set(v, []);
@@ -173,9 +180,11 @@ function findAnyValidPair(board) {
 }
 
 function countRemainingTiles(board) {
+  const rows = board.length - 2;
+  const cols = board[0].length - 2;
   let count = 0;
-  for (let r = 1; r <= ROWS; r++) {
-    for (let c = 1; c <= COLS; c++) {
+  for (let r = 1; r <= rows; r++) {
+    for (let c = 1; c <= cols; c++) {
       if (board[r][c] !== 0) count++;
     }
   }
@@ -183,10 +192,12 @@ function countRemainingTiles(board) {
 }
 
 function shuffleExistingTiles(board) {
+  const rows = board.length - 2;
+  const cols = board[0].length - 2;
   const coords = [];
   const vals = [];
-  for (let r = 1; r <= ROWS; r++) {
-    for (let c = 1; c <= COLS; c++) {
+  for (let r = 1; r <= rows; r++) {
+    for (let c = 1; c <= cols; c++) {
       if (board[r][c] !== 0) {
         coords.push({ r, c });
         vals.push(board[r][c]);
@@ -222,12 +233,11 @@ function createSeededRng(seed) {
   };
 }
 
-function generateInitialBoard(_level, seed = null) {
+function generateInitialBoard(_level, seed = null, rows = ROWS, cols = COLS) {
   const rng = seed ? createSeededRng(seed) : Math.random;
-  // Always use all 36 Pokemon types: 36 types × 2 pairs each = 72 pairs (144 cells)
   const numTypes = TILE_SET.length;
   const pool = [];
-  const pairCount = TOTAL_CELLS / 2; // 72 pairs
+  const pairCount = (rows * cols) / 2;
   for (let i = 0; i < pairCount; i++) {
     const typeId = TILE_SET[i % numTypes].id;
     pool.push(typeId, typeId);
@@ -237,90 +247,95 @@ function generateInitialBoard(_level, seed = null) {
     [pool[i], pool[j]] = [pool[j], pool[i]];
   }
 
-  const board = createEmptyBoard();
+  const board = createEmptyBoard(rows, cols);
   let idx = 0;
-  for (let r = 1; r <= ROWS; r++) {
-    for (let c = 1; c <= COLS; c++) {
+  for (let r = 1; r <= rows; r++) {
+    for (let c = 1; c <= cols; c++) {
       board[r][c] = pool[idx++];
     }
   }
   return findAnyValidPair(board) ? board : shuffleExistingTiles(board);
 }
 
-function applyGravity(board, level) {
-  const mode = LEVEL_MODES[(level - 1) % LEVEL_MODES.length].type;
+function applyGravity(board, level, customGravity = 'auto') {
+  const rows = board.length - 2;
+  const cols = board[0].length - 2;
+  const mode =
+    customGravity && customGravity !== 'auto'
+      ? customGravity
+      : LEVEL_MODES[(level - 1) % LEVEL_MODES.length].type;
   if (mode === 'static') return board;
   const next = cloneBoard(board);
 
   if (mode === 'down') {
-    for (let c = 1; c <= COLS; c++) {
+    for (let c = 1; c <= cols; c++) {
       const colVals = [];
-      for (let r = ROWS; r >= 1; r--) {
+      for (let r = rows; r >= 1; r--) {
         if (next[r][c] !== 0) colVals.push(next[r][c]);
       }
-      for (let r = ROWS, i = 0; r >= 1; r--, i++) {
+      for (let r = rows, i = 0; r >= 1; r--, i++) {
         next[r][c] = i < colVals.length ? colVals[i] : 0;
       }
     }
   } else if (mode === 'up') {
-    for (let c = 1; c <= COLS; c++) {
+    for (let c = 1; c <= cols; c++) {
       const colVals = [];
-      for (let r = 1; r <= ROWS; r++) {
+      for (let r = 1; r <= rows; r++) {
         if (next[r][c] !== 0) colVals.push(next[r][c]);
       }
-      for (let r = 1, i = 0; r <= ROWS; r++, i++) {
+      for (let r = 1, i = 0; r <= rows; r++, i++) {
         next[r][c] = i < colVals.length ? colVals[i] : 0;
       }
     }
   } else if (mode === 'left') {
-    for (let r = 1; r <= ROWS; r++) {
+    for (let r = 1; r <= rows; r++) {
       const rowVals = [];
-      for (let c = 1; c <= COLS; c++) {
+      for (let c = 1; c <= cols; c++) {
         if (next[r][c] !== 0) rowVals.push(next[r][c]);
       }
-      for (let c = 1, i = 0; c <= COLS; c++, i++) {
+      for (let c = 1, i = 0; c <= cols; c++, i++) {
         next[r][c] = i < rowVals.length ? rowVals[i] : 0;
       }
     }
   } else if (mode === 'right') {
-    for (let r = 1; r <= ROWS; r++) {
+    for (let r = 1; r <= rows; r++) {
       const rowVals = [];
-      for (let c = COLS; c >= 1; c--) {
+      for (let c = cols; c >= 1; c--) {
         if (next[r][c] !== 0) rowVals.push(next[r][c]);
       }
-      for (let c = COLS, i = 0; c >= 1; c--, i++) {
+      for (let c = cols, i = 0; c >= 1; c--, i++) {
         next[r][c] = i < rowVals.length ? rowVals[i] : 0;
       }
     }
   } else if (mode === 'center_v') {
-    const mid = Math.ceil(ROWS / 2); // 5
-    for (let c = 1; c <= COLS; c++) {
+    const mid = Math.ceil(rows / 2);
+    for (let c = 1; c <= cols; c++) {
       const top = [];
       const bot = [];
       for (let r = mid; r >= 1; r--) if (next[r][c] !== 0) top.push(next[r][c]);
-      for (let r = mid + 1; r <= ROWS; r++) if (next[r][c] !== 0) bot.push(next[r][c]);
+      for (let r = mid + 1; r <= rows; r++) if (next[r][c] !== 0) bot.push(next[r][c]);
       for (let r = mid, i = 0; r >= 1; r--, i++) next[r][c] = i < top.length ? top[i] : 0;
-      for (let r = mid + 1, i = 0; r <= ROWS; r++, i++) next[r][c] = i < bot.length ? bot[i] : 0;
+      for (let r = mid + 1, i = 0; r <= rows; r++, i++) next[r][c] = i < bot.length ? bot[i] : 0;
     }
   } else if (mode === 'center_h') {
-    const mid = COLS / 2; // 8
-    for (let r = 1; r <= ROWS; r++) {
+    const mid = cols / 2;
+    for (let r = 1; r <= rows; r++) {
       const left = [];
       const right = [];
       for (let c = mid; c >= 1; c--) if (next[r][c] !== 0) left.push(next[r][c]);
-      for (let c = mid + 1; c <= COLS; c++) if (next[r][c] !== 0) right.push(next[r][c]);
+      for (let c = mid + 1; c <= cols; c++) if (next[r][c] !== 0) right.push(next[r][c]);
       for (let c = mid, i = 0; c >= 1; c--, i++) next[r][c] = i < left.length ? left[i] : 0;
-      for (let c = mid + 1, i = 0; c <= COLS; c++, i++) next[r][c] = i < right.length ? right[i] : 0;
+      for (let c = mid + 1, i = 0; c <= cols; c++, i++) next[r][c] = i < right.length ? right[i] : 0;
     }
   } else if (mode === 'split_h') {
-    const mid = COLS / 2; // 8
-    for (let r = 1; r <= ROWS; r++) {
+    const mid = cols / 2;
+    for (let r = 1; r <= rows; r++) {
       const left = [];
       const right = [];
       for (let c = 1; c <= mid; c++) if (next[r][c] !== 0) left.push(next[r][c]);
-      for (let c = COLS; c >= mid + 1; c--) if (next[r][c] !== 0) right.push(next[r][c]);
+      for (let c = cols; c >= mid + 1; c--) if (next[r][c] !== 0) right.push(next[r][c]);
       for (let c = 1, i = 0; c <= mid; c++, i++) next[r][c] = i < left.length ? left[i] : 0;
-      for (let c = COLS, i = 0; c >= mid + 1; c--, i++) next[r][c] = i < right.length ? right[i] : 0;
+      for (let c = cols, i = 0; c >= mid + 1; c--, i++) next[r][c] = i < right.length ? right[i] : 0;
     }
   }
   return next;
@@ -434,16 +449,24 @@ export default function PikachuGame() {
   const [rematchLoading, setRematchLoading] = useState(false);
 
   const handleSoloStarted = useCallback((room, serverNow) => {
+    const cfg = room.config || {};
+    const rows = cfg.rows || ROWS;
+    const cols = cfg.cols || COLS;
+    const startLv = cfg.startLevel || 1;
+    const dur = cfg.durationSec || room.durationSec || 180;
+    const hints = cfg.hintsPerLevel !== undefined ? cfg.hintsPerLevel : 1;
+    const shuffles = cfg.shufflesPerLevel !== undefined ? cfg.shufflesPerLevel : 1;
+
     setSoloRoom(room);
     setShowSoloModal(false);
-    setLevel(1);
-    setBoard(generateInitialBoard(1, room.seed));
-    setShufflesLeft(10);
-    setHintsLeft(MAX_HINTS_PER_LEVEL);
+    setLevel(startLv);
+    setBoard(generateInitialBoard(startLv, room.seed, rows, cols));
+    setShufflesLeft(shuffles);
+    setHintsLeft(hints);
     setScore(0);
     const skew = serverNow ? Date.now() - serverNow : 0;
     const elapsed = room.startedAt ? Math.floor((Date.now() - skew - room.startedAt) / 1000) : 0;
-    setTimeLeft(Math.max(5, (room.durationSec || 180) - elapsed));
+    setTimeLeft(Math.max(5, dur - elapsed));
     setSelected(null);
     setMatchPath(null);
     setHintPair(null);
@@ -469,8 +492,9 @@ export default function PikachuGame() {
           setSoloRoom(data.room);
           setPaused(!!data.room.pausedBy);
           if (!data.room.pausedBy && data.room.startedAt && data.serverNow) {
+            const dur = data.room.config?.durationSec || data.room.durationSec || 180;
             const elapsed = Math.floor((data.serverNow - data.room.startedAt) / 1000);
-            setTimeLeft(Math.max(0, (data.room.durationSec || 180) - elapsed));
+            setTimeLeft(Math.max(0, dur - elapsed));
           }
         }
       } catch {
@@ -496,6 +520,30 @@ export default function PikachuGame() {
     }, 1500);
     return () => clearInterval(timer);
   }, [soloRoom?.code, soloRoom?.status, soloRoom?.seed, handleSoloStarted]);
+
+  const handleLeaveSolo = useCallback(async () => {
+    if (!soloRoom || !onlineUser) return;
+    const code = soloRoom.code;
+    try {
+      await apiPikachuRoom({ action: 'leave', code, userKey: onlineUser.key });
+    } catch {
+      // ignore
+    }
+    setSoloRoom(null);
+    setPaused(false);
+    setLevel(1);
+    setBoard(generateInitialBoard(1));
+    setShufflesLeft(10);
+    setHintsLeft(MAX_HINTS_PER_LEVEL);
+    setScore(0);
+    setTimeLeft(BASE_TIME);
+    setSelected(null);
+    setMatchPath(null);
+    setHintPair(null);
+    setGameOver(false);
+    setLevelCleared(false);
+    setCombo(0);
+  }, [soloRoom, onlineUser]);
 
   const handleTogglePause = useCallback(async () => {
     const nextPaused = !paused;
@@ -643,7 +691,11 @@ export default function PikachuGame() {
       const updated = cloneBoard(board);
       updated[pA.r][pA.c] = 0;
       updated[pB.r][pB.c] = 0;
-      const afterGravity = applyGravity(updated, level);
+      const afterGravity = applyGravity(
+        updated,
+        level,
+        soloRoom?.config?.gravity || 'auto'
+      );
       const remaining = countRemainingTiles(afterGravity);
 
       if (remaining === 0) {
@@ -695,8 +747,17 @@ export default function PikachuGame() {
     }
   };
 
-  const timePct = Math.max(0, Math.min(100, (timeLeft / BASE_TIME) * 100));
-  const currentMode = LEVEL_MODES[(level - 1) % LEVEL_MODES.length];
+  const activeDuration = soloRoom
+    ? soloRoom.config?.durationSec || soloRoom.durationSec || 180
+    : BASE_TIME;
+  const timePct = Math.max(0, Math.min(100, (timeLeft / activeDuration) * 100));
+  const boardRows = board.length - 2;
+  const boardCols = board[0].length - 2;
+  const customGravityId = soloRoom?.config?.gravity;
+  const currentMode =
+    customGravityId && customGravityId !== 'auto'
+      ? LEVEL_MODES.find((m) => m.type === customGravityId) || LEVEL_MODES[0]
+      : LEVEL_MODES[(level - 1) % LEVEL_MODES.length];
 
   const titleChars = 'Pikachu'.split('').map((ch, i) => ({
     char: ch,
@@ -758,8 +819,18 @@ export default function PikachuGame() {
             }`}
           >
             <Swords className="w-3.5 h-3.5" />
-            <span>{soloRoom ? `Solo #${soloRoom.code}` : 'Solo 1v1'}</span>
+            <span>{soloRoom ? `PvP #${soloRoom.code}` : 'PvP'}</span>
           </button>
+          {soloRoom && (
+            <button
+              onClick={handleLeaveSolo}
+              title="Thoát trận PvP"
+              className="px-2.5 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/40 text-rose-200 text-xs font-extrabold flex items-center gap-1 transition cursor-pointer"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span>Thoát</span>
+            </button>
+          )}
           <button
             onClick={handleTogglePause}
             title={paused ? 'Tiếp tục' : 'Tạm dừng'}
@@ -778,45 +849,55 @@ export default function PikachuGame() {
               <VolumeX className="w-4 h-4 text-slate-400" />
             )}
           </button>
-          <button
-            onClick={handleRestartGame}
-            title="Chơi lại"
-            className="p-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 transition hover:-translate-y-0.5 cursor-pointer"
-          >
-            <RotateCcw className="w-4 h-4 text-amber-300" />
-          </button>
+          {!soloRoom && (
+            <button
+              onClick={handleRestartGame}
+              title="Chơi lại"
+              className="p-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 transition hover:-translate-y-0.5 cursor-pointer"
+            >
+              <RotateCcw className="w-4 h-4 text-amber-300" />
+            </button>
+          )}
         </div>
       </div>
 
-      {/* Live Solo 1v1 Opponent Bar */}
-      {soloRoom && soloRoom.players?.host && (
-        <div className="max-w-[660px] w-full mx-auto mb-1.5 rounded-2xl bg-[#1E1B4B]/90 border border-amber-400/40 px-3 py-2 flex items-center justify-between gap-2 text-xs">
-          {(() => {
-            const isHost = soloRoom.players.host.key === onlineUser?.key;
-            const me = isHost ? soloRoom.players.host : soloRoom.players.guest;
-            const opp = isHost ? soloRoom.players.guest : soloRoom.players.host;
-            const myPairs = Math.ceil(countRemainingTiles(board) / 2);
-            const oppPairs = opp ? Math.ceil((opp.remaining || 0) / 2) : 72;
+      {/* Live Multi-Player PvP Scoreboard (up to 5 players) */}
+      {soloRoom && Array.isArray(soloRoom.players) && (
+        <div className="max-w-[820px] w-full mx-auto mb-1.5 rounded-2xl bg-[#1E1B4B]/90 border border-amber-400/40 px-3 py-2 flex flex-wrap items-center justify-center gap-2 text-xs">
+          {soloRoom.players.map((p) => {
+            const isMe = p.key === onlineUser?.key;
+            const pairsLeft = isMe
+              ? Math.ceil(countRemainingTiles(board) / 2)
+              : Math.ceil((p.remaining || 0) / 2);
+            const displayScore = isMe ? score : p.score || 0;
+            const isLeft = p.status === 'left';
             return (
-              <>
-                <div className="flex items-center gap-1.5">
-                  <span className="font-black text-emerald-300">{me?.name || 'Bạn'}</span>
-                  <span className="text-slate-300 font-bold">
-                    {score}đ • còn {myPairs} cặp
+              <div
+                key={p.key}
+                className={`px-2.5 py-1 rounded-xl border flex items-center gap-1.5 ${
+                  isLeft
+                    ? 'bg-rose-950/50 border-rose-500/40 opacity-75'
+                    : isMe
+                    ? 'bg-emerald-500/15 border-emerald-400/50'
+                    : 'bg-slate-900/80 border-slate-700'
+                }`}
+              >
+                <span className={`font-black ${isMe ? 'text-emerald-300' : 'text-amber-300'}`}>
+                  {p.name}
+                  {isMe ? ' (Bạn)' : ''}
+                </span>
+                {isLeft ? (
+                  <span className="px-1.5 py-0.5 rounded bg-rose-500/30 text-rose-200 text-[10px] font-extrabold">
+                    Đã thoát
                   </span>
-                </div>
-                <div className="font-mono font-black text-amber-300 px-2 py-0.5 rounded bg-black/40">
-                  {Math.floor(timeLeft / 60)}:{String(timeLeft % 60).padStart(2, '0')}
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <span className="text-slate-300 font-bold">
-                    {opp ? `${opp.score}đ • còn ${oppPairs} cặp` : 'Chờ đối thủ'}
+                ) : (
+                  <span className="text-slate-200 font-bold">
+                    {displayScore}đ • còn {pairsLeft} cặp
                   </span>
-                  <span className="font-black text-rose-300">{opp?.name || '...'}</span>
-                </div>
-              </>
+                )}
+              </div>
             );
-          })()}
+          })}
         </div>
       )}
 
@@ -878,9 +959,16 @@ export default function PikachuGame() {
         </button>
       </div>
 
-      {/* Green Glowing Time Progress Bar */}
-      <div className="max-w-[820px] w-full mx-auto py-2 px-1">
-        <div className="h-2.5 w-full rounded-full bg-slate-900/90 border border-slate-700/80 overflow-hidden">
+      {/* Green Glowing Time Progress Bar + MM:SS Countdown */}
+      <div className="max-w-[820px] w-full mx-auto py-2 px-1 flex items-center gap-2.5">
+        <div className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-slate-900/90 border border-slate-700/80 font-mono text-xs font-black text-amber-300 shrink-0">
+          <Clock className="w-3.5 h-3.5 text-amber-400" />
+          <span>
+            {String(Math.floor(timeLeft / 60)).padStart(2, '0')}:
+            {String(timeLeft % 60).padStart(2, '0')}
+          </span>
+        </div>
+        <div className="h-3 flex-1 rounded-full bg-slate-900/90 border border-slate-700/80 overflow-hidden">
           <div
             className={`h-full rounded-full transition-all duration-500 ${
               timePct > 35
@@ -917,7 +1005,7 @@ export default function PikachuGame() {
           {/* Match Connection SVG Overlay */}
           {matchPath && (
             <svg
-              viewBox={`0 0 ${(COLS + 2) * 100} ${(ROWS + 2) * 100}`}
+              viewBox={`0 0 ${(boardCols + 2) * 100} ${(boardRows + 2) * 100}`}
               preserveAspectRatio="none"
               className="pointer-events-none absolute -inset-2 sm:-inset-3 z-20 w-[calc(100%+16px)] sm:w-[calc(100%+24px)] h-[calc(100%+16px)] sm:h-[calc(100%+24px)]"
             >
@@ -933,14 +1021,14 @@ export default function PikachuGame() {
             </svg>
           )}
 
-          {/* Grid 16x9 */}
+          {/* Dynamic Grid */}
           <div
             className="grid gap-[2px] sm:gap-[3px]"
-            style={{ gridTemplateColumns: `repeat(${COLS}, minmax(0, 1fr))` }}
+            style={{ gridTemplateColumns: `repeat(${boardCols}, minmax(0, 1fr))` }}
           >
-            {Array.from({ length: ROWS }).map((_, rIdx) => {
+            {Array.from({ length: boardRows }).map((_, rIdx) => {
               const r = rIdx + 1;
-              return Array.from({ length: COLS }).map((__, cIdx) => {
+              return Array.from({ length: boardCols }).map((__, cIdx) => {
                 const c = cIdx + 1;
                 const val = board[r][c];
                 if (!val) {
@@ -980,13 +1068,6 @@ export default function PikachuGame() {
           </div>
         </div>
       </div>
-
-      {/* Footer */}
-      <footer className="pt-4 pb-1 text-center">
-        <p className="text-[11px] font-medium text-slate-400 tracking-wide">
-          Designed &amp; Developed by <span className="text-slate-200 font-semibold">Duchv</span>
-        </p>
-      </footer>
 
       {/* Level Cleared Modal */}
       {levelCleared && (
@@ -1063,12 +1144,14 @@ export default function PikachuGame() {
       {/* Solo Match Finished Modal */}
       {soloRoom?.status === 'finished' && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-          <div className="w-full max-w-[350px] rounded-3xl bg-[#1E293B] border border-amber-400/50 p-6 text-center space-y-4 shadow-2xl">
+          <div className="w-full max-w-[380px] rounded-3xl bg-[#1E293B] border border-amber-400/50 p-6 text-center space-y-4 shadow-2xl">
             {(() => {
               const isWin = soloRoom.winner === onlineUser?.key;
               const isDraw = soloRoom.winner === 'draw';
-              const h = soloRoom.players.host;
-              const g = soloRoom.players.guest;
+              const ranked = [...(soloRoom.players || [])].sort((a, b) => {
+                if ((a.status === 'left') !== (b.status === 'left')) return a.status === 'left' ? 1 : -1;
+                return (b.score || 0) - (a.score || 0);
+              });
               return (
                 <>
                   <div className="text-4xl">{isDraw ? '🤝' : isWin ? '🏆' : '😅'}</div>
@@ -1087,18 +1170,26 @@ export default function PikachuGame() {
                     <p className="text-xs text-slate-300">
                       {soloRoom.winReason === 'cleared'
                         ? 'Hoàn thành sạch bảng trước đối thủ'
+                        : soloRoom.winReason === 'opponent_left'
+                        ? 'Đối thủ đã thoát trận'
                         : 'Hết thời gian thi đấu'}
                     </p>
                   </div>
-                  <div className="rounded-2xl bg-slate-900/80 border border-slate-700 p-3 grid grid-cols-2 gap-2 text-xs">
-                    <div>
-                      <div className="font-bold text-slate-400">{h?.name}</div>
-                      <div className="text-base font-black text-amber-300">{h?.score}đ</div>
-                    </div>
-                    <div>
-                      <div className="font-bold text-slate-400">{g?.name}</div>
-                      <div className="text-base font-black text-sky-300">{g?.score}đ</div>
-                    </div>
+                  <div className="rounded-2xl bg-slate-900/80 border border-slate-700 p-3 space-y-1.5 text-xs">
+                    {ranked.map((p, idx) => (
+                      <div key={p.key} className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <span className="font-black text-amber-300">#{idx + 1}</span>
+                          <span className="font-bold text-white">{p.name}</span>
+                          {p.status === 'left' && (
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 font-bold">
+                              Đã thoát
+                            </span>
+                          )}
+                        </div>
+                        <span className="font-black text-sky-300">{p.score || 0}đ</span>
+                      </div>
+                    ))}
                   </div>
                   <div className="flex gap-2">
                     <button

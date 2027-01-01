@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bot,
   Users,
@@ -11,7 +11,13 @@ import {
   ArrowRight,
   Crosshair,
   Clock,
+  Swords,
+  Pause,
+  Play,
+  LogOut,
 } from 'lucide-react';
+import PvpRoomModal from './PvpRoomModal';
+import { apiPvpRoom, apiGetPvpRoom, loadLocalUser } from '../utils/onlineApi';
 
 const VIEW_SIZE = 15; // 15x15 viewport window sliding across infinite grid
 
@@ -307,13 +313,96 @@ export default function CaroGame() {
   const dragRef = useRef(null);
   const movedDuringDragRef = useRef(false);
 
+  const initialPvpRoom = useMemo(() => {
+    if (typeof window === 'undefined') return '';
+    const p = new URLSearchParams(window.location.search);
+    return p.get('pvpGame') === 'caro' ? p.get('pvpRoom') || '' : '';
+  }, []);
+  const [onlineUser, setOnlineUser] = useState(() => loadLocalUser());
+  const [showPvpModal, setShowPvpModal] = useState(() => !!initialPvpRoom);
+  const [pvpRoom, setPvpRoom] = useState(null);
+  const [pvpMoveSeq, setPvpMoveSeq] = useState(0);
+  const [pvpPaused, setPvpPaused] = useState(false);
+
+  const mySide = useMemo(() => {
+    if (!pvpRoom || !onlineUser) return null;
+    if (pvpRoom.players?.host?.key === onlineUser.key) return pvpRoom.players.host.side;
+    if (pvpRoom.players?.guest?.key === onlineUser.key) return pvpRoom.players.guest.side;
+    return null;
+  }, [pvpRoom, onlineUser]);
+
+  const handlePvpStarted = useCallback((room) => {
+    setPvpRoom(room);
+    setShowPvpModal(false);
+    setVsAI(false);
+    setCells(room.state?.cells || {});
+    setTurn(room.state?.turn || 'X');
+    setPvpMoveSeq(room.state?.moveSeq || 0);
+    setHistory([]);
+    setWinLine(null);
+    setWinner(null);
+    setTimeoutReason(false);
+    setPvpPaused(!!room.pausedBy);
+    setViewOffset({ r: 0, c: 0 });
+    const dur = room.config?.durationSec || 0;
+    setTimeLimit(dur);
+    setClocks({
+      X: Math.ceil((room.state?.hostMs ?? dur * 1000) / 1000),
+      O: Math.ceil((room.state?.guestMs ?? dur * 1000) / 1000),
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!pvpRoom?.code) return;
+    const code = pvpRoom.code;
+    const timer = setInterval(async () => {
+      try {
+        const data = await apiGetPvpRoom('caro', code);
+        if (data?.room) {
+          const r = data.room;
+          setPvpRoom(r);
+          setPvpPaused(!!r.pausedBy);
+          if (r.state?.cells && r.state.moveSeq !== pvpMoveSeq) {
+            setCells(r.state.cells);
+            setTurn(r.state.turn);
+            setPvpMoveSeq(r.state.moveSeq || 0);
+            if (r.state.lastMove) {
+              const [lr, lc, lp] = r.state.lastMove;
+              setHistory((prev) => [...prev, [lr, lc, lp]]);
+              ensureVisible(lr, lc);
+              const line = checkWinAt(r.state.cells, lr, lc, lp, blockTwoEnds);
+              if (line) setWinLine(line);
+            }
+          }
+          if (r.config?.durationSec > 0 && r.state) {
+            const elapsed =
+              !r.pausedBy && r.status === 'playing' && r.state.lastTurnAt
+                ? Math.max(0, (data.serverNow || Date.now()) - r.state.lastTurnAt)
+                : 0;
+            const xMs = r.state.turn === 'X' ? Math.max(0, r.state.hostMs - elapsed) : r.state.hostMs;
+            const oMs = r.state.turn === 'O' ? Math.max(0, r.state.guestMs - elapsed) : r.state.guestMs;
+            setClocks({ X: Math.ceil(xMs / 1000), O: Math.ceil(oMs / 1000) });
+          }
+          if (r.status === 'finished') {
+            setTimeoutReason(r.winReason === 'timeout');
+            if (r.winner === r.players.host.key) setWinner(r.players.host.side);
+            else if (r.winner === r.players.guest?.key) setWinner(r.players.guest.side);
+          } else if (r.status === 'playing' && winner) {
+            handlePvpStarted(r);
+          }
+        }
+      } catch {}
+    }, 1200);
+    return () => clearInterval(timer);
+  }, [pvpRoom?.code, pvpMoveSeq, winner, blockTwoEnds, handlePvpStarted]);
+
   useEffect(() => {
     const t = setInterval(() => setFlipKey((k) => k + 1), 30000);
     return () => clearInterval(t);
   }, []);
 
   useEffect(() => {
-    if (vsAI || winner || timeLimit <= 0 || history.length === 0) return;
+    if (pvpRoom || vsAI || winner || timeLimit <= 0 || history.length === 0) return;
     const timer = setInterval(() => {
       setClocks((prev) => {
         const cur = prev[turn];
@@ -351,16 +440,38 @@ export default function CaroGame() {
     ensureVisible(r, c);
 
     const line = checkWinAt(nextCells, r, c, player, blockTwoEnds);
+    let winnerSide = null;
+    let winReason = null;
     if (line) {
       setWinLine(line);
       setWinner(player);
-      return;
+      winnerSide = player;
+      winReason = 'five';
+    } else {
+      setTurn(player === 'X' ? 'O' : 'X');
     }
-    setTurn(player === 'X' ? 'O' : 'X');
+
+    if (pvpRoom && onlineUser) {
+      setPvpMoveSeq((s) => s + 1);
+      apiPvpRoom({
+        action: 'move',
+        game: 'caro',
+        code: pvpRoom.code,
+        userKey: onlineUser.key,
+        cells: nextCells,
+        lastMove: [r, c, player],
+        winnerSide,
+        winReason,
+      })
+        .then((d) => {
+          if (d?.room) setPvpRoom(d.room);
+        })
+        .catch(() => {});
+    }
   };
 
   useEffect(() => {
-    if (!vsAI || turn !== 'O' || winner) return;
+    if (pvpRoom || !vsAI || turn !== 'O' || winner) return;
     const timer = setTimeout(() => {
       const [r, c] = pickCaroAIMove({ ...cells }, aiLevel);
       makeMove(r, c, 'O');
@@ -370,7 +481,12 @@ export default function CaroGame() {
 
   const handleCellClick = (r, c) => {
     if (movedDuringDragRef.current) return;
-    if (winner || cells[keyOf(r, c)] || (vsAI && turn === 'O')) return;
+    if (winner || pvpPaused || cells[keyOf(r, c)]) return;
+    if (pvpRoom) {
+      if (turn !== mySide) return;
+    } else if (vsAI && turn === 'O') {
+      return;
+    }
     makeMove(r, c, turn);
   };
 
@@ -463,12 +579,15 @@ export default function CaroGame() {
       </header>
 
       {/* Controls */}
-      <div className="flex items-center justify-between gap-1.5 pt-3">
-        <div className="grid grid-cols-2 gap-1.5 flex-1">
+      <div className="flex flex-wrap items-center justify-between gap-1.5 pt-3">
+        <div className="grid grid-cols-3 gap-1.5 flex-1 min-w-[230px]">
           <button
-            onClick={() => resetGame(true)}
-            className={`py-2 px-2.5 rounded-xl text-xs font-bold border flex items-center justify-center gap-1.5 cursor-pointer transition ${
-              vsAI
+            onClick={() => {
+              setPvpRoom(null);
+              resetGame(true);
+            }}
+            className={`py-2 px-2 rounded-xl text-xs font-bold border flex items-center justify-center gap-1 cursor-pointer transition ${
+              !pvpRoom && vsAI
                 ? 'bg-sky-500 text-slate-950 border-sky-400'
                 : 'bg-slate-800/80 border-slate-700 text-slate-300'
             }`}
@@ -477,9 +596,12 @@ export default function CaroGame() {
             <span>Đấu Máy</span>
           </button>
           <button
-            onClick={() => resetGame(false)}
-            className={`py-2 px-2.5 rounded-xl text-xs font-bold border flex items-center justify-center gap-1.5 cursor-pointer transition ${
-              !vsAI
+            onClick={() => {
+              setPvpRoom(null);
+              resetGame(false);
+            }}
+            className={`py-2 px-2 rounded-xl text-xs font-bold border flex items-center justify-center gap-1 cursor-pointer transition ${
+              !pvpRoom && !vsAI
                 ? 'bg-sky-500 text-slate-950 border-sky-400'
                 : 'bg-slate-800/80 border-slate-700 text-slate-300'
             }`}
@@ -487,24 +609,80 @@ export default function CaroGame() {
             <Users className="w-3.5 h-3.5" />
             <span>2 Người</span>
           </button>
+          <button
+            onClick={() => setShowPvpModal(true)}
+            className={`py-2 px-2 rounded-xl text-xs font-extrabold border flex items-center justify-center gap-1 cursor-pointer transition ${
+              pvpRoom
+                ? 'bg-amber-400 text-slate-950 border-amber-300'
+                : 'bg-amber-400/15 hover:bg-amber-400/25 border-amber-400/40 text-amber-300'
+            }`}
+          >
+            <Swords className="w-3.5 h-3.5" />
+            <span>{pvpRoom ? `#${pvpRoom.code}` : '1vs1'}</span>
+          </button>
         </div>
 
-        <button
-          onClick={handleUndo}
-          disabled={history.length === 0 || !!winner}
-          className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 border border-slate-700 text-slate-200 cursor-pointer"
-          title="Lùi bước"
-        >
-          <Undo2 className="w-4 h-4" />
-        </button>
-
-        <button
-          onClick={() => resetGame(vsAI)}
-          className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 cursor-pointer"
-          title="Ván mới"
-        >
-          <RotateCcw className="w-4 h-4" />
-        </button>
+        {!pvpRoom ? (
+          <>
+            <button
+              onClick={handleUndo}
+              disabled={history.length === 0 || !!winner}
+              className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 border border-slate-700 text-slate-200 cursor-pointer"
+              title="Lùi bước"
+            >
+              <Undo2 className="w-4 h-4" />
+            </button>
+            <button
+              onClick={() => resetGame(vsAI)}
+              className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 cursor-pointer"
+              title="Ván mới"
+            >
+              <RotateCcw className="w-4 h-4" />
+            </button>
+          </>
+        ) : (
+          <div className="flex items-center gap-1.5">
+            <button
+              onClick={async () => {
+                const next = !pvpPaused;
+                setPvpPaused(next);
+                try {
+                  const d = await apiPvpRoom({
+                    action: 'toggle_pause',
+                    game: 'caro',
+                    code: pvpRoom.code,
+                    userKey: onlineUser.key,
+                    userName: onlineUser.name,
+                    paused: next,
+                  });
+                  if (d?.room) setPvpRoom(d.room);
+                } catch {}
+              }}
+              className="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-200 flex items-center gap-1 cursor-pointer"
+            >
+              {pvpPaused ? <Play className="w-3.5 h-3.5 text-emerald-300" /> : <Pause className="w-3.5 h-3.5" />}
+              <span>{pvpPaused ? 'Tiếp' : 'Dừng'}</span>
+            </button>
+            <button
+              onClick={async () => {
+                try {
+                  await apiPvpRoom({
+                    action: 'leave',
+                    game: 'caro',
+                    code: pvpRoom.code,
+                    userKey: onlineUser.key,
+                  });
+                } catch {}
+                setPvpRoom(null);
+                resetGame(true);
+              }}
+              className="px-2.5 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/40 text-rose-200 text-xs font-bold flex items-center gap-1 cursor-pointer"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span>Thoát</span>
+            </button>
+          </div>
+        )}
       </div>
 
       {/* 5 AI Levels + Rule Toggle OR 2P Time Control */}
@@ -730,16 +908,55 @@ export default function CaroGame() {
           <div className="flex items-center gap-2 text-sm font-extrabold text-white">
             <Trophy className="w-4 h-4 text-amber-300" />
             <span>
-              Quân {winner} thắng!{timeoutReason ? ` (Quân ${winner === 'X' ? 'O' : 'X'} hết giờ)` : ''}
+              {pvpRoom?.winReason === 'opponent_left'
+                ? 'Đối thủ đã thoát — Bạn thắng!'
+                : `Quân ${winner} thắng!${
+                    timeoutReason ? ` (Quân ${winner === 'X' ? 'O' : 'X'} hết giờ)` : ''
+                  }`}
             </span>
           </div>
-          <button
-            onClick={() => resetGame(vsAI)}
-            className="px-4 py-1.5 rounded-xl bg-sky-400 text-slate-950 font-extrabold text-xs cursor-pointer"
-          >
-            Ván mới
-          </button>
+          {pvpRoom ? (
+            <button
+              onClick={async () => {
+                try {
+                  const d = await apiPvpRoom({
+                    action: 'rematch',
+                    game: 'caro',
+                    code: pvpRoom.code,
+                  });
+                  if (d?.room) handlePvpStarted(d.room);
+                } catch {}
+              }}
+              className="px-4 py-1.5 rounded-xl bg-amber-400 text-slate-950 font-extrabold text-xs cursor-pointer"
+            >
+              Đấu lại
+            </button>
+          ) : (
+            <button
+              onClick={() => resetGame(vsAI)}
+              className="px-4 py-1.5 rounded-xl bg-sky-400 text-slate-950 font-extrabold text-xs cursor-pointer"
+            >
+              Ván mới
+            </button>
+          )}
         </div>
+      )}
+
+      {pvpPaused && !winner && (
+        <div className="mt-2 rounded-xl bg-amber-500/20 border border-amber-400/40 px-3 py-2 text-xs font-bold text-amber-200 text-center">
+          Trận đấu đang tạm dừng bởi {pvpRoom?.pausedBy?.name || 'đối thủ'}
+        </div>
+      )}
+
+      {showPvpModal && (
+        <PvpRoomModal
+          game="caro"
+          user={onlineUser}
+          onUserChange={setOnlineUser}
+          initialRoomCode={initialPvpRoom}
+          onRoomStarted={handlePvpStarted}
+          onClose={() => setShowPvpModal(false)}
+        />
       )}
 
       {/* Footer */}

@@ -78,3 +78,30 @@ export async function apiGetOpenRooms() {
   if (!res.ok) throw new Error(data.error || 'Không tải được danh sách phòng');
   return data.rooms || [];
 }
+
+export async function apiPvpRoom(payload) {
+  const res = await fetch(`${getApiBase()}/api/pvp-room`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Lỗi kết nối phòng PvP');
+  return data;
+}
+
+export async function apiGetPvpRoom(game, code) {
+  const res = await fetch(
+    `${getApiBase()}/api/pvp-room?game=${encodeURIComponent(game)}&code=${encodeURIComponent(code)}`
+  );
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Không tìm thấy phòng');
+  return data;
+}
+
+export async function apiGetPvpOpenRooms(game) {
+  const res = await fetch(`${getApiBase()}/api/pvp-room?action=list&game=${encodeURIComponent(game)}`);
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Không tải được danh sách phòng');
+  return data.rooms || [];
+}

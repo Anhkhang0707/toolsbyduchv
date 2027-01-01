@@ -35,6 +35,10 @@ export default function App() {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
       if (params.get('pikaRoom')) return 'pikachu';
+      const pvpGame = params.get('pvpGame');
+      if (pvpGame && ['chess', 'xiangqi', 'caro', 'minesweeper'].includes(pvpGame)) {
+        return pvpGame;
+      }
     }
     return ENTRY_APP;
   }); // 'portal' | 'chiabill' | 'werewolf' | 'scoreboard' | 'cardscore'

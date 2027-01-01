@@ -557,15 +557,15 @@ export default function AppsPortal({ onOpenApp, isStudioMode = false }) {
 
       {/* Main Content */}
       <main className="px-5 py-5 md:px-7 md:py-6 space-y-6 flex-1">
-        {/* Khu vực 1: Ứng dụng & Tiện ích */}
+        {/* Khu vực 1: Game Trí Tuệ */}
         <section className="space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="text-xs font-extrabold uppercase tracking-wider text-slate-400">
-              Ứng dụng &amp; Tiện ích
+              Game Trí Tuệ
             </h2>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 md:gap-4">
-            {apps.slice(0, 5).map((app) => (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3.5 md:gap-4">
+            {apps.slice(5).map((app) => (
               <InteractiveAppCard
                 key={app.id}
                 app={app}
@@ -587,15 +587,15 @@ export default function AppsPortal({ onOpenApp, isStudioMode = false }) {
           </div>
         </section>
 
-        {/* Khu vực 2: Game Trí Tuệ */}
+        {/* Khu vực 2: Ứng dụng & Tiện ích */}
         <section className="space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="text-xs font-extrabold uppercase tracking-wider text-slate-400">
-              Game Trí Tuệ
+              Ứng dụng &amp; Tiện ích
             </h2>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3.5 md:gap-4">
-            {apps.slice(5).map((app) => (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 md:gap-4">
+            {apps.slice(0, 5).map((app) => (
               <InteractiveAppCard
                 key={app.id}
                 app={app}

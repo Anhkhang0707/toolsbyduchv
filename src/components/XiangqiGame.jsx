@@ -1,5 +1,7 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { RotateCcw, Bot, Users, Trophy, Undo2, Clock } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { RotateCcw, Bot, Users, Trophy, Undo2, Clock, Swords, Pause, Play, LogOut } from 'lucide-react';
+import PvpRoomModal from './PvpRoomModal';
+import { apiPvpRoom, apiGetPvpRoom, loadLocalUser } from '../utils/onlineApi';
 
 const TIME_PRESETS = [
   { id: 0, label: 'Không giới hạn' },
@@ -388,6 +390,84 @@ export default function XiangqiGame() {
   const [clocks, setClocks] = useState(() => saved?.clocks || { r: 300, b: 300 });
   const [flipKey, setFlipKey] = useState(0);
 
+  const initialPvpRoom = useMemo(() => {
+    if (typeof window === 'undefined') return '';
+    const p = new URLSearchParams(window.location.search);
+    return p.get('pvpGame') === 'xiangqi' ? p.get('pvpRoom') || '' : '';
+  }, []);
+  const [onlineUser, setOnlineUser] = useState(() => loadLocalUser());
+  const [showPvpModal, setShowPvpModal] = useState(() => !!initialPvpRoom);
+  const [pvpRoom, setPvpRoom] = useState(null);
+  const [pvpMoveSeq, setPvpMoveSeq] = useState(0);
+  const [pvpPaused, setPvpPaused] = useState(false);
+
+  const mySide = useMemo(() => {
+    if (!pvpRoom || !onlineUser) return null;
+    if (pvpRoom.players?.host?.key === onlineUser.key) return pvpRoom.players.host.side;
+    if (pvpRoom.players?.guest?.key === onlineUser.key) return pvpRoom.players.guest.side;
+    return null;
+  }, [pvpRoom, onlineUser]);
+
+  const handlePvpStarted = useCallback((room) => {
+    setPvpRoom(room);
+    setShowPvpModal(false);
+    setVsAI(false);
+    setBoard(room.state?.board || createInitialBoard());
+    setTurn(room.state?.turn || 'r');
+    setLastMove(room.state?.lastMove || null);
+    setPvpMoveSeq(room.state?.moveSeq || 0);
+    setSelected(null);
+    setHistory([]);
+    setWinner(null);
+    setTimeoutReason(false);
+    setPvpPaused(!!room.pausedBy);
+    const dur = room.config?.durationSec || 0;
+    setTimeLimit(dur);
+    setClocks({
+      r: Math.ceil((room.state?.hostMs ?? dur * 1000) / 1000),
+      b: Math.ceil((room.state?.guestMs ?? dur * 1000) / 1000),
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!pvpRoom?.code) return;
+    const code = pvpRoom.code;
+    const timer = setInterval(async () => {
+      try {
+        const data = await apiGetPvpRoom('xiangqi', code);
+        if (data?.room) {
+          const r = data.room;
+          setPvpRoom(r);
+          setPvpPaused(!!r.pausedBy);
+          if (r.state?.board && r.state.moveSeq !== pvpMoveSeq) {
+            setBoard(r.state.board);
+            setTurn(r.state.turn);
+            setLastMove(r.state.lastMove || null);
+            setPvpMoveSeq(r.state.moveSeq || 0);
+            setSelected(null);
+          }
+          if (r.config?.durationSec > 0 && r.state) {
+            const elapsed =
+              !r.pausedBy && r.status === 'playing' && r.state.lastTurnAt
+                ? Math.max(0, (data.serverNow || Date.now()) - r.state.lastTurnAt)
+                : 0;
+            const rMs = r.state.turn === 'r' ? Math.max(0, r.state.hostMs - elapsed) : r.state.hostMs;
+            const bMs = r.state.turn === 'b' ? Math.max(0, r.state.guestMs - elapsed) : r.state.guestMs;
+            setClocks({ r: Math.ceil(rMs / 1000), b: Math.ceil(bMs / 1000) });
+          }
+          if (r.status === 'finished') {
+            setTimeoutReason(r.winReason === 'timeout');
+            if (r.winner === r.players.host.key) setWinner(r.players.host.side);
+            else if (r.winner === r.players.guest?.key) setWinner(r.players.guest.side);
+          } else if (r.status === 'playing' && winner) {
+            handlePvpStarted(r);
+          }
+        }
+      } catch {}
+    }, 1200);
+    return () => clearInterval(timer);
+  }, [pvpRoom?.code, pvpMoveSeq, winner, handlePvpStarted]);
+
   useEffect(() => {
     try {
       localStorage.setItem(
@@ -416,7 +496,7 @@ export default function XiangqiGame() {
   }, []);
 
   useEffect(() => {
-    if (vsAI || winner || timeLimit <= 0 || history.length === 0) return;
+    if (pvpRoom || vsAI || winner || timeLimit <= 0 || history.length === 0) return;
     const timer = setInterval(() => {
       setClocks((prev) => {
         const cur = prev[turn];
@@ -454,15 +534,37 @@ export default function XiangqiGame() {
     setSelected(null);
 
     const nextMoves = getAllLegalMoves(nextBoard, nextTurn);
+    let winnerSide = null;
+    let winReason = null;
     if (nextMoves.length === 0) {
+      winnerSide = turn;
+      winReason = 'checkmate';
       setWinner(turn);
-      return;
+    } else {
+      setTurn(nextTurn);
     }
-    setTurn(nextTurn);
+
+    if (pvpRoom && onlineUser) {
+      setPvpMoveSeq((s) => s + 1);
+      apiPvpRoom({
+        action: 'move',
+        game: 'xiangqi',
+        code: pvpRoom.code,
+        userKey: onlineUser.key,
+        board: nextBoard,
+        lastMove: [r1, c1, r2, c2],
+        winnerSide,
+        winReason,
+      })
+        .then((d) => {
+          if (d?.room) setPvpRoom(d.room);
+        })
+        .catch(() => {});
+    }
   };
 
   useEffect(() => {
-    if (!vsAI || turn !== 'b' || winner) return;
+    if (pvpRoom || !vsAI || turn !== 'b' || winner) return;
     const timer = setTimeout(() => {
       const move = pickBestAIMove(board, aiLevel);
       if (move) {
@@ -473,7 +575,12 @@ export default function XiangqiGame() {
   });
 
   const handleCellClick = (r, c) => {
-    if (winner || (vsAI && turn === 'b')) return;
+    if (winner || pvpPaused) return;
+    if (pvpRoom) {
+      if (turn !== mySide) return;
+    } else if (vsAI && turn === 'b') {
+      return;
+    }
     const piece = board[r][c];
 
     if (selected) {
@@ -570,12 +677,15 @@ export default function XiangqiGame() {
       </header>
 
       {/* Mode Bar */}
-      <div className="flex items-center justify-between gap-2 pt-3">
-        <div className="grid grid-cols-2 gap-1.5 flex-1">
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-3">
+        <div className="grid grid-cols-3 gap-1.5 flex-1 min-w-[230px]">
           <button
-            onClick={() => resetGame(true)}
-            className={`py-2 px-3 rounded-xl text-xs font-bold border flex items-center justify-center gap-1.5 cursor-pointer transition ${
-              vsAI
+            onClick={() => {
+              setPvpRoom(null);
+              resetGame(true);
+            }}
+            className={`py-2 px-2 rounded-xl text-xs font-bold border flex items-center justify-center gap-1 cursor-pointer transition ${
+              !pvpRoom && vsAI
                 ? 'bg-rose-500 text-white border-rose-400'
                 : 'bg-slate-800/80 border-slate-700 text-slate-300'
             }`}
@@ -584,9 +694,12 @@ export default function XiangqiGame() {
             <span>Đấu Máy</span>
           </button>
           <button
-            onClick={() => resetGame(false)}
-            className={`py-2 px-3 rounded-xl text-xs font-bold border flex items-center justify-center gap-1.5 cursor-pointer transition ${
-              !vsAI
+            onClick={() => {
+              setPvpRoom(null);
+              resetGame(false);
+            }}
+            className={`py-2 px-2 rounded-xl text-xs font-bold border flex items-center justify-center gap-1 cursor-pointer transition ${
+              !pvpRoom && !vsAI
                 ? 'bg-rose-500 text-white border-rose-400'
                 : 'bg-slate-800/80 border-slate-700 text-slate-300'
             }`}
@@ -594,17 +707,72 @@ export default function XiangqiGame() {
             <Users className="w-3.5 h-3.5" />
             <span>2 Người</span>
           </button>
+          <button
+            onClick={() => setShowPvpModal(true)}
+            className={`py-2 px-2 rounded-xl text-xs font-extrabold border flex items-center justify-center gap-1 cursor-pointer transition ${
+              pvpRoom
+                ? 'bg-amber-400 text-slate-950 border-amber-300'
+                : 'bg-amber-400/15 hover:bg-amber-400/25 border-amber-400/40 text-amber-300'
+            }`}
+          >
+            <Swords className="w-3.5 h-3.5" />
+            <span>{pvpRoom ? `#${pvpRoom.code}` : '1vs1'}</span>
+          </button>
         </div>
 
-        <button
-          onClick={handleUndo}
-          disabled={history.length === 0 || !!winner || (vsAI && turn === 'b')}
-          title="Lùi nước"
-          className="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 border border-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1 cursor-pointer"
-        >
-          <Undo2 className="w-3.5 h-3.5" />
-          <span>Lùi</span>
-        </button>
+        {!pvpRoom ? (
+          <button
+            onClick={handleUndo}
+            disabled={history.length === 0 || !!winner || (vsAI && turn === 'b')}
+            title="Lùi nước"
+            className="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 border border-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1 cursor-pointer"
+          >
+            <Undo2 className="w-3.5 h-3.5" />
+            <span>Lùi</span>
+          </button>
+        ) : (
+          <div className="flex items-center gap-1.5">
+            <button
+              onClick={async () => {
+                const next = !pvpPaused;
+                setPvpPaused(next);
+                try {
+                  const d = await apiPvpRoom({
+                    action: 'toggle_pause',
+                    game: 'xiangqi',
+                    code: pvpRoom.code,
+                    userKey: onlineUser.key,
+                    userName: onlineUser.name,
+                    paused: next,
+                  });
+                  if (d?.room) setPvpRoom(d.room);
+                } catch {}
+              }}
+              className="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-200 flex items-center gap-1 cursor-pointer"
+            >
+              {pvpPaused ? <Play className="w-3.5 h-3.5 text-emerald-300" /> : <Pause className="w-3.5 h-3.5" />}
+              <span>{pvpPaused ? 'Tiếp' : 'Dừng'}</span>
+            </button>
+            <button
+              onClick={async () => {
+                try {
+                  await apiPvpRoom({
+                    action: 'leave',
+                    game: 'xiangqi',
+                    code: pvpRoom.code,
+                    userKey: onlineUser.key,
+                  });
+                } catch {}
+                setPvpRoom(null);
+                resetGame(true);
+              }}
+              className="px-2.5 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/40 text-rose-200 text-xs font-bold flex items-center gap-1 cursor-pointer"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span>Thoát</span>
+            </button>
+          </div>
+        )}
 
         <button
           onClick={() => resetGame(vsAI)}
@@ -808,7 +976,9 @@ export default function XiangqiGame() {
           <div className="flex items-center gap-2 text-sm font-extrabold text-white">
             <Trophy className="w-4 h-4 text-amber-300" />
             <span>
-              {winner === 'r'
+              {pvpRoom?.winReason === 'opponent_left'
+                ? 'Đối thủ đã thoát — Bạn thắng!'
+                : winner === 'r'
                 ? timeoutReason
                   ? 'Đỏ thắng! (Đen hết giờ)'
                   : 'Đỏ thắng!'
@@ -817,13 +987,50 @@ export default function XiangqiGame() {
                 : 'Đen thắng!'}
             </span>
           </div>
-          <button
-            onClick={() => resetGame(vsAI)}
-            className="px-4 py-1.5 rounded-xl bg-rose-500 text-white font-extrabold text-xs cursor-pointer"
-          >
-            Ván mới
-          </button>
+          {pvpRoom ? (
+            <button
+              onClick={async () => {
+                try {
+                  const d = await apiPvpRoom({
+                    action: 'rematch',
+                    game: 'xiangqi',
+                    code: pvpRoom.code,
+                    initialBoard: createInitialBoard(),
+                  });
+                  if (d?.room) handlePvpStarted(d.room);
+                } catch {}
+              }}
+              className="px-4 py-1.5 rounded-xl bg-amber-400 text-slate-950 font-extrabold text-xs cursor-pointer"
+            >
+              Đấu lại
+            </button>
+          ) : (
+            <button
+              onClick={() => resetGame(vsAI)}
+              className="px-4 py-1.5 rounded-xl bg-rose-500 text-white font-extrabold text-xs cursor-pointer"
+            >
+              Ván mới
+            </button>
+          )}
         </div>
+      )}
+
+      {pvpPaused && !winner && (
+        <div className="mt-2 rounded-xl bg-amber-500/20 border border-amber-400/40 px-3 py-2 text-xs font-bold text-amber-200 text-center">
+          Trận đấu đang tạm dừng bởi {pvpRoom?.pausedBy?.name || 'đối thủ'}
+        </div>
+      )}
+
+      {showPvpModal && (
+        <PvpRoomModal
+          game="xiangqi"
+          user={onlineUser}
+          onUserChange={setOnlineUser}
+          initialRoomCode={initialPvpRoom}
+          initialBoard={createInitialBoard()}
+          onRoomStarted={handlePvpStarted}
+          onClose={() => setShowPvpModal(false)}
+        />
       )}
 
       {/* Footer */}

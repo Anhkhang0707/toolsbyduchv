@@ -11,6 +11,9 @@ import {
   PlusCircle,
   LogIn,
   RefreshCw,
+  Play,
+  Users,
+  Settings2,
 } from 'lucide-react';
 import {
   apiLoginOrRegister,
@@ -21,6 +24,24 @@ import {
   apiGetPikachuRoom,
   saveLocalUser,
 } from '../utils/onlineApi';
+
+const GRAVITY_OPTIONS = [
+  { id: 'auto', label: 'Theo màn' },
+  { id: 'static', label: 'Đứng yên' },
+  { id: 'down', label: 'Kéo xuống' },
+  { id: 'up', label: 'Kéo lên' },
+  { id: 'left', label: 'Kéo trái' },
+  { id: 'right', label: 'Kéo phải' },
+  { id: 'center_v', label: 'Dồn giữa dọc' },
+  { id: 'split_h', label: 'Tỏa 2 bên' },
+];
+
+const SIZE_OPTIONS = [
+  { id: '7x12', label: '7×12 (Dễ)', rows: 7, cols: 12 },
+  { id: '8x14', label: '8×14 (Vừa)', rows: 8, cols: 14 },
+  { id: '9x16', label: '9×16 (Chuẩn)', rows: 9, cols: 16 },
+  { id: '10x18', label: '10×18 (Khó)', rows: 10, cols: 18 },
+];
 
 export default function PikachuSoloModal({
   user,
@@ -36,7 +57,16 @@ export default function PikachuSoloModal({
 
   const [tab, setTab] = useState('play'); // 'play' | 'history' | 'leaderboard'
   const [joinCode, setJoinCode] = useState(initialRoomCode);
+
+  // Host room settings
+  const [maxPlayers, setMaxPlayers] = useState(5);
   const [durationSec, setDurationSec] = useState(180);
+  const [gravity, setGravity] = useState('static');
+  const [boardSize, setBoardSize] = useState('9x16');
+  const [startLevel, setStartLevel] = useState(1);
+  const [hintsPerLevel, setHintsPerLevel] = useState(1);
+  const [shufflesPerLevel, setShufflesPerLevel] = useState(1);
+
   const [roomLoading, setRoomLoading] = useState(false);
   const [roomError, setRoomError] = useState('');
   const [waitingRoom, setWaitingRoom] = useState(room?.status === 'waiting' ? room : null);
@@ -81,18 +111,25 @@ export default function PikachuSoloModal({
       .catch(() => {});
   }, [tab]);
 
-  // Poll waiting room until guest joins
+  // Poll waiting room until game starts or host closes
   useEffect(() => {
     if (!waitingRoom || waitingRoom.status !== 'waiting') return;
     const timer = setInterval(async () => {
       try {
         const data = await apiGetPikachuRoom(waitingRoom.code);
-        if (data?.room?.status === 'playing') {
-          setWaitingRoom(null);
-          onRoomStarted(data.room, data.serverNow);
+        if (data?.room) {
+          if (data.room.status === 'playing') {
+            setWaitingRoom(null);
+            onRoomStarted(data.room, data.serverNow);
+          } else {
+            setWaitingRoom(data.room);
+          }
         }
-      } catch {
-        // ignore polling error
+      } catch (err) {
+        if (String(err?.message || '').includes('Không tìm thấy')) {
+          setWaitingRoom(null);
+          setRoomError('Chủ phòng đã hủy phòng.');
+        }
       }
     }, 1200);
     return () => clearInterval(timer);
@@ -117,12 +154,22 @@ export default function PikachuSoloModal({
     if (!user) return;
     setRoomError('');
     setRoomLoading(true);
+    const sz = SIZE_OPTIONS.find((s) => s.id === boardSize) || SIZE_OPTIONS[2];
     try {
       const data = await apiPikachuRoom({
         action: 'create',
         userKey: user.key,
         userName: user.name,
-        durationSec,
+        maxPlayers,
+        config: {
+          rows: sz.rows,
+          cols: sz.cols,
+          gravity,
+          durationSec,
+          startLevel,
+          hintsPerLevel,
+          shufflesPerLevel,
+        },
       });
       setWaitingRoom(data.room);
     } catch (err) {
@@ -143,7 +190,11 @@ export default function PikachuSoloModal({
         userKey: user.key,
         userName: user.name,
       });
-      onRoomStarted(data.room, data.serverNow);
+      if (data.room.status === 'playing') {
+        onRoomStarted(data.room, data.serverNow);
+      } else {
+        setWaitingRoom(data.room);
+      }
     } catch (err) {
       setRoomError(err.message);
       fetchOpenRooms();
@@ -152,12 +203,33 @@ export default function PikachuSoloModal({
     }
   };
 
-  const handleCancelWaiting = async () => {
-    if (!waitingRoom) return;
+  const handleStartNow = async () => {
+    if (!waitingRoom || !user) return;
+    setRoomError('');
+    setRoomLoading(true);
+    try {
+      const data = await apiPikachuRoom({
+        action: 'start',
+        code: waitingRoom.code,
+        userKey: user.key,
+      });
+      if (data?.room?.status === 'playing') {
+        setWaitingRoom(null);
+        onRoomStarted(data.room, data.serverNow);
+      }
+    } catch (err) {
+      setRoomError(err.message);
+    } finally {
+      setRoomLoading(false);
+    }
+  };
+
+  const handleLeaveWaiting = async () => {
+    if (!waitingRoom || !user) return;
     const code = waitingRoom.code;
     setWaitingRoom(null);
     try {
-      await apiPikachuRoom({ action: 'cancel', code });
+      await apiPikachuRoom({ action: 'leave', code, userKey: user.key });
     } catch {
       // ignore
     }
@@ -168,7 +240,7 @@ export default function PikachuSoloModal({
     const url = `https://toolsbyduchv.pages.dev/?pikaRoom=${waitingRoom.code}`;
     try {
       await navigator.clipboard.writeText(
-        `Solo Pikachu với mình nhé! Mã phòng: ${waitingRoom.code}\n${url}`
+        `Chơi Pikachu PvP với mình nhé! Mã phòng: ${waitingRoom.code}\n${url}`
       );
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
@@ -177,13 +249,15 @@ export default function PikachuSoloModal({
     }
   };
 
+  const isWaitingHost = waitingRoom?.players?.[0]?.key === user?.key;
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-      <div className="w-full max-w-[430px] rounded-3xl bg-[#1E293B] border border-indigo-400/40 p-5 space-y-4 shadow-2xl max-h-[88vh] flex flex-col">
+      <div className="w-full max-w-[460px] rounded-3xl bg-[#1E293B] border border-indigo-400/40 p-5 space-y-4 shadow-2xl max-h-[90vh] flex flex-col">
         <div className="flex items-center justify-between">
           <h3 className="font-black text-base text-white flex items-center gap-2">
             <Swords className="w-5 h-5 text-amber-400" />
-            <span>Solo Pikachu 1v1</span>
+            <span>Pikachu PvP (Tối đa 5 người)</span>
           </h3>
           <button
             onClick={onClose}
@@ -196,7 +270,7 @@ export default function PikachuSoloModal({
         {!user ? (
           <form onSubmit={handleAuthSubmit} className="space-y-3">
             <div className="rounded-2xl bg-indigo-950/50 border border-indigo-400/25 p-3 text-xs text-slate-300 leading-relaxed">
-              Chỉ cần nhập <strong className="text-white">Tên của bạn</strong> để vào đấu Solo và lưu lịch sử thắng/thua (không cần Email hay mã PIN).
+              Chỉ cần nhập <strong className="text-white">Tên của bạn</strong> để tạo phòng hoặc nhập mã phòng tham gia ngay!
             </div>
 
             <div>
@@ -226,7 +300,7 @@ export default function PikachuSoloModal({
               disabled={authLoading}
               className="w-full py-3 rounded-2xl bg-amber-400 hover:bg-amber-300 disabled:opacity-60 text-slate-950 font-extrabold text-sm cursor-pointer transition"
             >
-              {authLoading ? 'Đang vào sảnh...' : 'Vào sảnh Solo'}
+              {authLoading ? 'Đang vào sảnh...' : 'Vào sảnh PvP'}
             </button>
           </form>
         ) : (
@@ -262,7 +336,7 @@ export default function PikachuSoloModal({
             {/* Tabs */}
             <div className="grid grid-cols-3 gap-1.5">
               {[
-                { id: 'play', label: 'Đấu Solo', icon: Swords },
+                { id: 'play', label: 'Phòng PvP', icon: Swords },
                 { id: 'history', label: 'Lịch sử', icon: History },
                 { id: 'leaderboard', label: 'Bảng XH', icon: Trophy },
               ].map((t) => {
@@ -287,58 +361,214 @@ export default function PikachuSoloModal({
             {tab === 'play' && (
               <div className="space-y-3">
                 {waitingRoom ? (
-                  <div className="rounded-2xl bg-indigo-950/60 border border-amber-400/50 p-4 text-center space-y-3">
-                    <div className="text-xs font-bold text-slate-300">
-                      Đang chờ đối thủ vào phòng...
+                  <div className="rounded-2xl bg-indigo-950/60 border border-amber-400/50 p-4 space-y-3">
+                    <div className="text-center">
+                      <div className="text-xs font-bold text-slate-300">
+                        Mã phòng ({waitingRoom.players?.length || 1}/{waitingRoom.maxPlayers || 5} người)
+                      </div>
+                      <div className="text-4xl font-black tracking-[0.25em] text-amber-300 font-mono mt-1">
+                        {waitingRoom.code}
+                      </div>
+                      <div className="text-[11px] text-slate-400 mt-1">
+                        {waitingRoom.config?.rows || 9}×{waitingRoom.config?.cols || 16} •{' '}
+                        {GRAVITY_OPTIONS.find((g) => g.id === waitingRoom.config?.gravity)?.label || 'Theo màn'} •{' '}
+                        {Math.floor((waitingRoom.config?.durationSec || 180) / 60)}p •{' '}
+                        {waitingRoom.config?.hintsPerLevel ?? 1} Gợi ý / {waitingRoom.config?.shufflesPerLevel ?? 1} Đảo
+                      </div>
                     </div>
-                    <div className="text-4xl font-black tracking-[0.25em] text-amber-300 font-mono">
-                      {waitingRoom.code}
+
+                    {/* Player list */}
+                    <div className="space-y-1.5">
+                      {(waitingRoom.players || []).map((p, idx) => (
+                        <div
+                          key={p.key}
+                          className="rounded-xl bg-slate-900/80 border border-slate-700/80 px-3 py-2 flex items-center justify-between text-xs"
+                        >
+                          <div className="flex items-center gap-2">
+                            <span className="font-black text-amber-300">#{idx + 1}</span>
+                            <span className="font-bold text-white">{p.name}</span>
+                            {p.key === user.key && (
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 font-bold">
+                                Bạn
+                              </span>
+                            )}
+                          </div>
+                          {p.isHost && (
+                            <span className="text-[10px] px-2 py-0.5 rounded bg-amber-400/20 text-amber-300 font-bold">
+                              Chủ phòng
+                            </span>
+                          )}
+                        </div>
+                      ))}
                     </div>
-                    <div className="flex gap-2">
+
+                    <div className="flex flex-wrap gap-2">
                       <button
                         onClick={handleCopyInvite}
-                        className="flex-1 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                        className="flex-1 py-2.5 px-3 rounded-xl bg-sky-400 hover:bg-sky-300 text-slate-950 font-extrabold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
                       >
                         {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-                        <span>{copied ? 'Đã copy link!' : 'Copy link mời Zalo'}</span>
+                        <span>{copied ? 'Đã copy!' : 'Copy link mời'}</span>
                       </button>
+
+                      {isWaitingHost && (
+                        <button
+                          onClick={handleStartNow}
+                          disabled={roomLoading || (waitingRoom.players?.length || 0) < 2}
+                          className="flex-1 py-2.5 px-3 rounded-xl bg-emerald-400 hover:bg-emerald-300 disabled:opacity-45 text-slate-950 font-extrabold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <Play className="w-4 h-4" />
+                          <span>Bắt đầu ngay</span>
+                        </button>
+                      )}
+
                       <button
-                        onClick={handleCancelWaiting}
-                        className="px-3 py-2.5 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold cursor-pointer"
+                        onClick={handleLeaveWaiting}
+                        className="px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold cursor-pointer"
                       >
-                        Hủy
+                        {isWaitingHost ? 'Hủy phòng' : 'Rời phòng'}
                       </button>
                     </div>
                   </div>
                 ) : (
                   <>
-                    {/* Create Room */}
+                    {/* Create Room with full settings */}
                     <div className="rounded-2xl bg-slate-900/75 border border-slate-700 p-3 space-y-2.5">
                       <div className="flex items-center justify-between">
-                        <span className="text-xs font-extrabold text-white">Tạo phòng mới</span>
+                        <span className="text-xs font-extrabold text-white flex items-center gap-1.5">
+                          <Settings2 className="w-3.5 h-3.5 text-amber-400" />
+                          <span>Cài đặt phòng mới</span>
+                        </span>
+                        <span className="text-[11px] font-bold text-slate-400 flex items-center gap-1">
+                          <Users className="w-3 h-3" />
+                          Tối đa {maxPlayers} người
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2 text-[11px]">
+                        <div>
+                          <label className="text-slate-400 font-bold block mb-1">Số người tối đa</label>
+                          <div className="grid grid-cols-4 gap-1">
+                            {[2, 3, 4, 5].map((n) => (
+                              <button
+                                key={n}
+                                type="button"
+                                onClick={() => setMaxPlayers(n)}
+                                className={`py-1 rounded-lg font-bold border cursor-pointer ${
+                                  maxPlayers === n
+                                    ? 'bg-amber-400 text-slate-950 border-amber-300'
+                                    : 'bg-slate-800 border-slate-700 text-slate-300'
+                                }`}
+                              >
+                                {n}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="text-slate-400 font-bold block mb-1">Thời gian màn</label>
+                          <select
+                            value={durationSec}
+                            onChange={(e) => setDurationSec(Number(e.target.value))}
+                            className="w-full px-2 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-white font-bold outline-none"
+                          >
+                            <option value={120}>2 phút</option>
+                            <option value={180}>3 phút</option>
+                            <option value={240}>4 phút</option>
+                            <option value={300}>5 phút</option>
+                            <option value={420}>7 phút</option>
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="text-slate-400 font-bold block mb-1">Kiểu di chuyển</label>
+                          <select
+                            value={gravity}
+                            onChange={(e) => setGravity(e.target.value)}
+                            className="w-full px-2 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-white font-bold outline-none"
+                          >
+                            {GRAVITY_OPTIONS.map((g) => (
+                              <option key={g.id} value={g.id}>
+                                {g.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="text-slate-400 font-bold block mb-1">Kích thước (Độ khó)</label>
+                          <select
+                            value={boardSize}
+                            onChange={(e) => setBoardSize(e.target.value)}
+                            className="w-full px-2 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-white font-bold outline-none"
+                          >
+                            {SIZE_OPTIONS.map((s) => (
+                              <option key={s.id} value={s.id}>
+                                {s.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="text-slate-400 font-bold block mb-1">Gợi ý / màn</label>
+                          <select
+                            value={hintsPerLevel}
+                            onChange={(e) => setHintsPerLevel(Number(e.target.value))}
+                            className="w-full px-2 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-white font-bold outline-none"
+                          >
+                            {[0, 1, 2, 3, 5].map((n) => (
+                              <option key={n} value={n}>
+                                {n} lần
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="text-slate-400 font-bold block mb-1">Đảo màn / màn</label>
+                          <select
+                            value={shufflesPerLevel}
+                            onChange={(e) => setShufflesPerLevel(Number(e.target.value))}
+                            className="w-full px-2 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-white font-bold outline-none"
+                          >
+                            {[0, 1, 2, 3, 5].map((n) => (
+                              <option key={n} value={n}>
+                                {n} lần
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="text-slate-400 font-bold">Màn bắt đầu:</span>
                         <div className="flex gap-1">
-                          {[180, 300].map((sec) => (
+                          {[1, 2, 3, 4, 5, 6].map((lv) => (
                             <button
-                              key={sec}
-                              onClick={() => setDurationSec(sec)}
-                              className={`px-2 py-0.5 rounded-lg text-[11px] font-bold border cursor-pointer ${
-                                durationSec === sec
+                              key={lv}
+                              type="button"
+                              onClick={() => setStartLevel(lv)}
+                              className={`w-6 h-6 rounded-lg font-bold border cursor-pointer ${
+                                startLevel === lv
                                   ? 'bg-sky-400 text-slate-950 border-sky-300'
                                   : 'bg-slate-800 border-slate-700 text-slate-300'
                               }`}
                             >
-                              {sec / 60} phút
+                              {lv}
                             </button>
                           ))}
                         </div>
                       </div>
+
                       <button
                         onClick={handleCreateRoom}
                         disabled={roomLoading}
                         className="w-full py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-extrabold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
                       >
                         <PlusCircle className="w-4 h-4" />
-                        <span>{roomLoading ? 'Đang tạo...' : 'Tạo phòng Solo'}</span>
+                        <span>{roomLoading ? 'Đang tạo...' : 'Tạo phòng PvP'}</span>
                       </button>
                     </div>
 
@@ -404,7 +634,7 @@ export default function PikachuSoloModal({
                                 </span>
                                 <span className="font-bold text-white">{r.hostName}</span>
                                 <span className="text-[10px] text-slate-400 ml-1.5">
-                                  ({r.durationSec / 60}p)
+                                  ({r.playerCount || 1}/{r.maxPlayers || 5} • {(r.durationSec || 180) / 60}p)
                                 </span>
                               </div>
                               <button
@@ -433,9 +663,9 @@ export default function PikachuSoloModal({
 
             {tab === 'history' && (
               <div className="space-y-1.5 max-h-[260px] overflow-y-auto">
-                {(!user.matches || user.matches.length === 0) ? (
+                {!user.matches || user.matches.length === 0 ? (
                   <p className="text-xs text-slate-400 text-center py-6">
-                    Chưa có trận Solo nào.
+                    Chưa có trận PvP nào.
                   </p>
                 ) : (
                   user.matches.map((m) => (

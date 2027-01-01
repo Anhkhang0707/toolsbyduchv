@@ -8,15 +8,34 @@ const CORS_HEADERS = {
 const ROOM_TTL = 3600; // 1 hour
 const OPEN_ROOMS_KEY = 'pika_open_rooms';
 
+const VALID_GRAVITIES = ['auto', 'static', 'down', 'up', 'left', 'right', 'center_v', 'center_h', 'split_h'];
+
+function sanitizeConfig(raw = {}) {
+  const rows = [7, 8, 9, 10].includes(Number(raw.rows)) ? Number(raw.rows) : 9;
+  const cols = [12, 14, 16, 18].includes(Number(raw.cols)) ? Number(raw.cols) : 16;
+  // Ensure rows * cols is even
+  const safeCols = (rows * cols) % 2 === 0 ? cols : 16;
+  const gravity = VALID_GRAVITIES.includes(raw.gravity) ? raw.gravity : 'auto';
+  const durationSec = Math.max(60, Math.min(900, Number(raw.durationSec) || 180));
+  const hintsPerLevel = Math.max(0, Math.min(10, raw.hintsPerLevel !== undefined ? Number(raw.hintsPerLevel) : 1));
+  const shufflesPerLevel = Math.max(0, Math.min(10, raw.shufflesPerLevel !== undefined ? Number(raw.shufflesPerLevel) : 1));
+  const startLevel = Math.max(1, Math.min(8, Number(raw.startLevel) || 1));
+  return { rows, cols: safeCols, gravity, durationSec, hintsPerLevel, shufflesPerLevel, startLevel };
+}
+
 async function addOpenRoom(kv, room) {
   const list = (await kv.get(OPEN_ROOMS_KEY, { type: 'json' })) || [];
   const now = Date.now();
+  const host = room.players[0] || {};
   const filtered = list.filter((r) => r.code !== room.code && now - r.createdAt < 1800 * 1000);
   filtered.unshift({
     code: room.code,
-    hostName: room.players.host.name,
-    hostKey: room.players.host.key,
-    durationSec: room.durationSec,
+    hostName: host.name || 'Chủ phòng',
+    hostKey: host.key || '',
+    playerCount: room.players.length,
+    maxPlayers: room.maxPlayers,
+    durationSec: room.config?.durationSec || room.durationSec || 180,
+    config: room.config,
     createdAt: now,
   });
   await kv.put(OPEN_ROOMS_KEY, JSON.stringify(filtered.slice(0, 20)));
@@ -37,8 +56,13 @@ async function getActiveOpenRooms(kv) {
   for (const item of list) {
     if (now - item.createdAt > 1800 * 1000) continue;
     const room = await kv.get(`pika_room:${item.code}`, { type: 'json' });
-    if (room && room.status === 'waiting' && !room.players.guest) {
-      valid.push(item);
+    if (room && room.status === 'waiting' && Array.isArray(room.players) && room.players.length < room.maxPlayers) {
+      valid.push({
+        ...item,
+        playerCount: room.players.length,
+        maxPlayers: room.maxPlayers,
+        config: room.config,
+      });
     }
   }
   if (valid.length !== list.length) {
@@ -48,100 +72,116 @@ async function getActiveOpenRooms(kv) {
 }
 
 async function attachPlayerStates(kv, room) {
-  if (!room?.players?.host) return room;
-  const hKey = room.players.host.key;
-  const gKey = room.players.guest?.key;
-
-  const [hState, gState] = await Promise.all([
-    kv.get(`pika_state:${room.code}:${hKey}`, { type: 'json' }),
-    gKey ? kv.get(`pika_state:${room.code}:${gKey}`, { type: 'json' }) : Promise.resolve(null),
-  ]);
-
-  if (hState) {
-    room.players.host.score = hState.score ?? room.players.host.score;
-    room.players.host.remaining = hState.remaining ?? room.players.host.remaining;
-  }
-  if (gState && room.players.guest) {
-    room.players.guest.score = gState.score ?? room.players.guest.score;
-    room.players.guest.remaining = gState.remaining ?? room.players.guest.remaining;
-  }
+  if (!Array.isArray(room?.players) || room.players.length === 0) return room;
+  const states = await Promise.all(
+    room.players.map((p) => kv.get(`pika_state:${room.code}:${p.key}`, { type: 'json' }))
+  );
+  room.players = room.players.map((p, idx) => {
+    const st = states[idx];
+    if (!st) return p;
+    return {
+      ...p,
+      score: st.score ?? p.score,
+      remaining: st.remaining ?? p.remaining,
+      level: st.level ?? p.level ?? room.config?.startLevel ?? 1,
+      status: p.status === 'left' ? 'left' : st.status ?? p.status ?? 'playing',
+    };
+  });
   return room;
 }
 
+function rankPlayers(players) {
+  return [...players].sort((a, b) => {
+    const aLeft = a.status === 'left' ? 1 : 0;
+    const bLeft = b.status === 'left' ? 1 : 0;
+    if (aLeft !== bLeft) return aLeft - bLeft;
+    if ((b.score || 0) !== (a.score || 0)) return (b.score || 0) - (a.score || 0);
+    return (a.remaining || 0) - (b.remaining || 0);
+  });
+}
+
 async function recordMatchResult(kv, room) {
-  if (room.statsRecorded || !room.players.host || !room.players.guest) return;
+  if (room.statsRecorded || !Array.isArray(room.players) || room.players.length < 2) return;
   room.statsRecorded = true;
 
-  const h = room.players.host;
-  const g = room.players.guest;
+  const ranked = rankPlayers(room.players);
   const nowIso = new Date().toISOString();
 
-  const updateOne = async (player, opponent, result) => {
-    const user = await kv.get(`user:${player.key}`, { type: 'json' });
-    if (!user) return null;
-    if (result === 'win') user.wins = (user.wins || 0) + 1;
-    else if (result === 'loss') user.losses = (user.losses || 0) + 1;
-    else user.draws = (user.draws || 0) + 1;
-
-    user.matches = [
-      {
-        id: `${room.code}-${Date.now()}`,
-        game: 'pikachu',
-        opponent: opponent.name,
-        myScore: player.score,
-        oppScore: opponent.score,
-        result,
-        at: nowIso,
-      },
-      ...(Array.isArray(user.matches) ? user.matches.slice(0, 19) : []),
-    ];
-    await kv.put(`user:${player.key}`, JSON.stringify(user));
-    return user;
-  };
-
-  const hostRes = room.winner === 'draw' ? 'draw' : room.winner === h.key ? 'win' : 'loss';
-  const guestRes = room.winner === 'draw' ? 'draw' : room.winner === g.key ? 'win' : 'loss';
-
-  const [uH, uG] = await Promise.all([
-    updateOne(h, g, hostRes),
-    updateOne(g, h, guestRes),
-  ]);
-
   const lb = (await kv.get('pikachu_leaderboard', { type: 'json' })) || [];
-  const upsert = (u) => {
-    if (!u) return;
-    const idx = lb.findIndex((x) => x.key === u.key);
-    const entry = {
-      key: u.key,
-      name: u.name,
-      wins: u.wins || 0,
-      losses: u.losses || 0,
-      draws: u.draws || 0,
-    };
-    if (idx >= 0) lb[idx] = entry;
-    else lb.push(entry);
-  };
-  upsert(uH);
-  upsert(uG);
+
+  await Promise.all(
+    room.players.map(async (player) => {
+      const user = await kv.get(`user:${player.key}`, { type: 'json' });
+      if (!user) return;
+      const result =
+        room.winner === 'draw'
+          ? 'draw'
+          : room.winner === player.key
+          ? 'win'
+          : 'loss';
+
+      if (result === 'win') user.wins = (user.wins || 0) + 1;
+      else if (result === 'loss') user.losses = (user.losses || 0) + 1;
+      else user.draws = (user.draws || 0) + 1;
+
+      const topOpp = ranked.find((x) => x.key !== player.key);
+      user.matches = [
+        {
+          id: `${room.code}-${Date.now()}`,
+          game: 'pikachu',
+          opponent:
+            room.players.length > 2
+              ? `${room.players.length} người (${topOpp?.name || ''})`
+              : topOpp?.name || 'Đối thủ',
+          myScore: player.score || 0,
+          oppScore: topOpp?.score || 0,
+          result,
+          at: nowIso,
+        },
+        ...(Array.isArray(user.matches) ? user.matches.slice(0, 19) : []),
+      ];
+      await kv.put(`user:${player.key}`, JSON.stringify(user));
+
+      const idx = lb.findIndex((x) => x.key === user.key);
+      const entry = {
+        key: user.key,
+        name: user.name,
+        wins: user.wins || 0,
+        losses: user.losses || 0,
+        draws: user.draws || 0,
+      };
+      if (idx >= 0) lb[idx] = entry;
+      else lb.push(entry);
+    })
+  );
+
   lb.sort((a, b) => b.wins - a.wins || a.losses - b.losses);
   await kv.put('pikachu_leaderboard', JSON.stringify(lb.slice(0, 30)));
 }
 
 async function checkTimeoutAndFinalize(kv, room) {
   if (room.status !== 'playing' || !room.startedAt || room.pausedBy) return room;
+  const durationSec = room.config?.durationSec || room.durationSec || 180;
   const elapsed = (Date.now() - room.startedAt) / 1000;
-  if (elapsed >= room.durationSec && room.players.guest) {
+  if (elapsed >= durationSec && room.players.length >= 2) {
     await attachPlayerStates(kv, room);
-    const h = room.players.host;
-    const g = room.players.guest;
+    const ranked = rankPlayers(room.players);
+    const top1 = ranked[0];
+    const top2 = ranked[1];
     room.status = 'finished';
     room.winReason = 'timeout';
-    if (h.remaining < g.remaining) room.winner = h.key;
-    else if (g.remaining < h.remaining) room.winner = g.key;
-    else if (h.score > g.score) room.winner = h.key;
-    else if (g.score > h.score) room.winner = g.key;
-    else room.winner = 'draw';
-
+    if (
+      top1 &&
+      top2 &&
+      top1.status !== 'left' &&
+      top2.status !== 'left' &&
+      top1.score === top2.score &&
+      top1.remaining === top2.remaining
+    ) {
+      room.winner = 'draw';
+    } else {
+      room.winner = top1?.key || 'draw';
+    }
     await recordMatchResult(kv, room);
     await kv.put(`pika_room:${room.code}`, JSON.stringify(room), { expirationTtl: ROOM_TTL });
   }
@@ -196,10 +236,16 @@ export async function onRequest(context) {
       if (action === 'create') {
         const userKey = String(body?.userKey || '');
         const userName = String(body?.userName || '').trim();
-        const durationSec = [180, 300].includes(Number(body?.durationSec)) ? Number(body.durationSec) : 180;
         if (!userKey || !userName) {
           return Response.json({ error: 'Vui lòng nhập tên trước' }, { status: 400, headers: CORS_HEADERS });
         }
+
+        const maxPlayers = Math.max(2, Math.min(5, Number(body?.maxPlayers) || 5));
+        const config = sanitizeConfig({
+          ...(body?.config || {}),
+          durationSec: body?.config?.durationSec ?? body?.durationSec,
+        });
+        const totalCells = config.rows * config.cols;
 
         let code = '';
         for (let i = 0; i < 8; i++) {
@@ -216,17 +262,26 @@ export async function onRequest(context) {
           code,
           seed: Math.floor(Math.random() * 999999) + 1,
           status: 'waiting',
-          durationSec,
+          maxPlayers,
+          durationSec: config.durationSec,
+          config,
           startedAt: null,
           pausedBy: null,
           pausedAt: null,
           winner: null,
           winReason: null,
           statsRecorded: false,
-          players: {
-            host: { key: userKey, name: userName, score: 0, remaining: 144 },
-            guest: null,
-          },
+          players: [
+            {
+              key: userKey,
+              name: userName,
+              isHost: true,
+              score: 0,
+              remaining: totalCells,
+              level: config.startLevel,
+              status: 'playing',
+            },
+          ],
         };
         await kv.put(`pika_room:${code}`, JSON.stringify(room), { expirationTtl: ROOM_TTL });
         await addOpenRoom(kv, room);
@@ -255,27 +310,63 @@ export async function onRequest(context) {
         if (!userKey || !userName) {
           return Response.json({ error: 'Vui lòng nhập tên trước' }, { status: 400, headers: CORS_HEADERS });
         }
-        if (room.players.host.key === userKey) {
+        const existing = room.players.find((p) => p.key === userKey);
+        if (existing) {
           return Response.json({ room, serverNow: Date.now() }, { headers: CORS_HEADERS });
         }
-        if (room.players.guest && room.players.guest.key !== userKey) {
-          return Response.json({ error: 'Phòng đã đủ 2 người chơi' }, { status: 409, headers: CORS_HEADERS });
+        if (room.status !== 'waiting') {
+          return Response.json({ error: 'Trận đấu đã bắt đầu' }, { status: 409, headers: CORS_HEADERS });
+        }
+        if (room.players.length >= room.maxPlayers) {
+          return Response.json(
+            { error: `Phòng đã đủ ${room.maxPlayers} người chơi` },
+            { status: 409, headers: CORS_HEADERS }
+          );
         }
 
-        room.players.guest = {
+        const totalCells = (room.config?.rows || 9) * (room.config?.cols || 16);
+        room.players.push({
           key: userKey,
           name: userName,
+          isHost: false,
           score: 0,
-          remaining: 144,
-        };
+          remaining: totalCells,
+          level: room.config?.startLevel || 1,
+          status: 'playing',
+        });
+
+        // Auto start immediately if room is full (e.g. 2/2 or 5/5)
+        if (room.players.length >= room.maxPlayers) {
+          room.status = 'playing';
+          room.startedAt = Date.now();
+          room.pausedBy = null;
+          room.pausedAt = null;
+          await removeOpenRoom(kv, code);
+        } else {
+          await addOpenRoom(kv, room);
+        }
+
+        await kv.put(`pika_room:${code}`, JSON.stringify(room), { expirationTtl: ROOM_TTL });
+        return Response.json({ room, serverNow: Date.now() }, { headers: CORS_HEADERS });
+      }
+
+      if (action === 'start') {
+        const userKey = String(body?.userKey || '');
+        const host = room.players.find((p) => p.isHost) || room.players[0];
+        if (!host || host.key !== userKey) {
+          return Response.json({ error: 'Chỉ chủ phòng mới có quyền bắt đầu' }, { status: 403, headers: CORS_HEADERS });
+        }
+        if (room.players.length < 2) {
+          return Response.json({ error: 'Cần ít nhất 2 người để bắt đầu' }, { status: 400, headers: CORS_HEADERS });
+        }
         if (room.status === 'waiting') {
           room.status = 'playing';
           room.startedAt = Date.now();
           room.pausedBy = null;
           room.pausedAt = null;
+          await kv.put(`pika_room:${code}`, JSON.stringify(room), { expirationTtl: ROOM_TTL });
+          await removeOpenRoom(kv, code);
         }
-        await kv.put(`pika_room:${code}`, JSON.stringify(room), { expirationTtl: ROOM_TTL });
-        await removeOpenRoom(kv, code);
         return Response.json({ room, serverNow: Date.now() }, { headers: CORS_HEADERS });
       }
 
@@ -288,7 +379,7 @@ export async function onRequest(context) {
         }
 
         if (shouldPause && !room.pausedBy) {
-          room.pausedBy = { key: userKey, name: userName || 'Đối thủ' };
+          room.pausedBy = { key: userKey, name: userName || 'Người chơi' };
           room.pausedAt = Date.now();
         } else if (!shouldPause && room.pausedBy) {
           if (room.pausedAt && room.startedAt) {
@@ -302,22 +393,69 @@ export async function onRequest(context) {
         return Response.json({ room, serverNow: Date.now() }, { headers: CORS_HEADERS });
       }
 
+      if (action === 'leave') {
+        const userKey = String(body?.userKey || '');
+        if (room.status === 'waiting') {
+          const isHost = room.players[0]?.key === userKey;
+          if (isHost) {
+            await kv.delete(`pika_room:${code}`);
+            await removeOpenRoom(kv, code);
+            return Response.json({ ok: true, closed: true }, { headers: CORS_HEADERS });
+          }
+          room.players = room.players.filter((p) => p.key !== userKey);
+          await kv.put(`pika_room:${code}`, JSON.stringify(room), { expirationTtl: ROOM_TTL });
+          await addOpenRoom(kv, room);
+          return Response.json({ room, serverNow: Date.now() }, { headers: CORS_HEADERS });
+        }
+
+        room = await attachPlayerStates(kv, room);
+        room.players = room.players.map((p) =>
+          p.key === userKey ? { ...p, status: 'left' } : p
+        );
+        const curPlayer = room.players.find((p) => p.key === userKey);
+        await kv.put(
+          `pika_state:${code}:${userKey}`,
+          JSON.stringify({
+            score: curPlayer?.score || 0,
+            remaining: curPlayer?.remaining ?? 0,
+            level: curPlayer?.level || 1,
+            status: 'left',
+            updatedAt: Date.now(),
+          }),
+          { expirationTtl: ROOM_TTL }
+        );
+
+        const activePlayers = room.players.filter((p) => p.status !== 'left');
+        if (room.status === 'playing' && activePlayers.length <= 1) {
+          room.status = 'finished';
+          room.winReason = 'opponent_left';
+          room.winner = activePlayers[0]?.key || 'draw';
+          room.pausedBy = null;
+          room.pausedAt = null;
+          await recordMatchResult(kv, room);
+        }
+        await kv.put(`pika_room:${code}`, JSON.stringify(room), { expirationTtl: ROOM_TTL });
+        return Response.json({ room, serverNow: Date.now() }, { headers: CORS_HEADERS });
+      }
+
       if (action === 'sync') {
         const userKey = String(body?.userKey || '');
         const score = Number(body?.score) || 0;
-        const remaining = typeof body?.remaining === 'number' ? body.remaining : 144;
+        const totalCells = (room.config?.rows || 9) * (room.config?.cols || 16);
+        const remaining = typeof body?.remaining === 'number' ? body.remaining : totalCells;
+        const level = Number(body?.level) || room.config?.startLevel || 1;
+        const status = body?.status === 'cleared' ? 'cleared' : 'playing';
 
-        // Write ONLY to this player's dedicated key (zero contention between 2 players!)
         await kv.put(
           `pika_state:${code}:${userKey}`,
-          JSON.stringify({ score, remaining, updatedAt: Date.now() }),
+          JSON.stringify({ score, remaining, level, status, updatedAt: Date.now() }),
           { expirationTtl: ROOM_TTL }
         );
 
         room = await attachPlayerStates(kv, room);
         room = await checkTimeoutAndFinalize(kv, room);
 
-        if (room.status === 'playing' && !room.pausedBy && remaining <= 0 && room.players.guest) {
+        if (room.status === 'playing' && !room.pausedBy && remaining <= 0 && room.players.length >= 2) {
           room.status = 'finished';
           room.winner = userKey;
           room.winReason = 'cleared';
@@ -328,9 +466,13 @@ export async function onRequest(context) {
       }
 
       if (action === 'rematch') {
-        if (!room.players.guest) {
-          return Response.json({ error: 'Chưa có đối thủ trong phòng' }, { status: 400, headers: CORS_HEADERS });
+        const activePlayers = room.players.filter((p) => p.status !== 'left');
+        if (activePlayers.length < 2) {
+          return Response.json({ error: 'Không đủ người chơi ở lại phòng' }, { status: 400, headers: CORS_HEADERS });
         }
+        const totalCells = (room.config?.rows || 9) * (room.config?.cols || 16);
+        const startLevel = room.config?.startLevel || 1;
+
         room.seed = Math.floor(Math.random() * 999999) + 1;
         room.status = 'playing';
         room.startedAt = Date.now();
@@ -339,22 +481,23 @@ export async function onRequest(context) {
         room.winner = null;
         room.winReason = null;
         room.statsRecorded = false;
-        room.players.host.score = 0;
-        room.players.host.remaining = 144;
-        room.players.guest.score = 0;
-        room.players.guest.remaining = 144;
+        room.players = activePlayers.map((p, idx) => ({
+          ...p,
+          isHost: idx === 0,
+          score: 0,
+          remaining: totalCells,
+          level: startLevel,
+          status: 'playing',
+        }));
 
         await Promise.all([
           kv.put(`pika_room:${code}`, JSON.stringify(room), { expirationTtl: ROOM_TTL }),
-          kv.put(
-            `pika_state:${code}:${room.players.host.key}`,
-            JSON.stringify({ score: 0, remaining: 144, updatedAt: Date.now() }),
-            { expirationTtl: ROOM_TTL }
-          ),
-          kv.put(
-            `pika_state:${code}:${room.players.guest.key}`,
-            JSON.stringify({ score: 0, remaining: 144, updatedAt: Date.now() }),
-            { expirationTtl: ROOM_TTL }
+          ...room.players.map((p) =>
+            kv.put(
+              `pika_state:${code}:${p.key}`,
+              JSON.stringify({ score: 0, remaining: totalCells, level: startLevel, status: 'playing', updatedAt: Date.now() }),
+              { expirationTtl: ROOM_TTL }
+            )
           ),
         ]);
         return Response.json({ room, serverNow: Date.now() }, { headers: CORS_HEADERS });
