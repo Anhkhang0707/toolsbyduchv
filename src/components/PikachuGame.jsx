@@ -39,7 +39,8 @@ const POKEMON_SPRITES = import.meta.glob('../assets/pokemon/*.png', {
   import: 'default',
 });
 
-const POKEMON_IDS = Array.from({ length: 36 }, (_, i) => i + 1);
+// 34 unique Pokemon sprites (removed 35=Beedrill dup of 32, 36=Aipom dup of 31)
+const POKEMON_IDS = Array.from({ length: 34 }, (_, i) => i + 1);
 
 const TILE_SET = POKEMON_IDS.map((pid, idx) => ({
   id: idx + 1,
