@@ -31,7 +31,13 @@ const ENTRY_APP = import.meta.env.VITE_ENTRY_APP || 'portal';
 const IS_STUDIO_MODE = import.meta.env.VITE_APP_MODE === 'studio';
 
 export default function App() {
-  const [currentApp, setCurrentApp] = useState(ENTRY_APP); // 'portal' | 'chiabill' | 'werewolf' | 'scoreboard' | 'cardscore'
+  const [currentApp, setCurrentApp] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('pikaRoom')) return 'pikachu';
+    }
+    return ENTRY_APP;
+  }); // 'portal' | 'chiabill' | 'werewolf' | 'scoreboard' | 'cardscore'
 
   const [sessions, setSessions] = useState(() => {
     try {

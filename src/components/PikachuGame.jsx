@@ -9,7 +9,10 @@ import {
   Shuffle,
   Lightbulb,
   X,
+  Swords,
 } from 'lucide-react';
+import PikachuSoloModal from './PikachuSoloModal';
+import { apiPikachuRoom, loadLocalUser } from '../utils/onlineApi';
 
 const ROWS = 9;
 const COLS = 16;
@@ -210,7 +213,16 @@ function shuffleExistingTiles(board) {
   return fallback;
 }
 
-function generateInitialBoard(level) {
+function createSeededRng(seed) {
+  let s = (seed >>> 0) || 123456;
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+function generateInitialBoard(level, seed = null) {
+  const rng = seed ? createSeededRng(seed) : Math.random;
   const numTypes = Math.min(TILE_SET.length, 24 + Math.min(12, (level - 1) * 2));
   const pool = [];
   const pairCount = TOTAL_CELLS / 2; // 72 pairs
@@ -219,7 +231,7 @@ function generateInitialBoard(level) {
     pool.push(typeId, typeId);
   }
   for (let i = pool.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
+    const j = Math.floor(rng() * (i + 1));
     [pool[i], pool[j]] = [pool[j], pool[i]];
   }
 
@@ -406,6 +418,89 @@ export default function PikachuGame() {
   const audioCtxRef = useRef(null);
   const lastMatchAtRef = useRef(0);
 
+  const initialRoomParam = useMemo(() => {
+    if (typeof window === 'undefined') return '';
+    return new URLSearchParams(window.location.search).get('pikaRoom') || '';
+  }, []);
+  const [onlineUser, setOnlineUser] = useState(() => loadLocalUser());
+  const [showSoloModal, setShowSoloModal] = useState(() => !!initialRoomParam);
+  const [soloRoom, setSoloRoom] = useState(null);
+  const [rematchLoading, setRematchLoading] = useState(false);
+
+  const handleSoloStarted = useCallback((room, serverNow) => {
+    setSoloRoom(room);
+    setShowSoloModal(false);
+    setLevel(1);
+    setBoard(generateInitialBoard(1, room.seed));
+    setShufflesLeft(10);
+    setHintsLeft(MAX_HINTS_PER_LEVEL);
+    setScore(0);
+    const skew = serverNow ? Date.now() - serverNow : 0;
+    const elapsed = room.startedAt ? Math.floor((Date.now() - skew - room.startedAt) / 1000) : 0;
+    setTimeLeft(Math.max(5, (room.durationSec || 180) - elapsed));
+    setSelected(null);
+    setMatchPath(null);
+    setHintPair(null);
+    setPaused(false);
+    setGameOver(false);
+    setLevelCleared(false);
+    setCombo(0);
+  }, []);
+
+  useEffect(() => {
+    if (!soloRoom || !onlineUser || soloRoom.status === 'finished') return;
+    const timer = setInterval(async () => {
+      try {
+        const rem = countRemainingTiles(board);
+        const data = await apiPikachuRoom({
+          action: 'sync',
+          code: soloRoom.code,
+          userKey: onlineUser.key,
+          score,
+          remaining: rem,
+        });
+        if (data?.room) {
+          setSoloRoom((prev) => {
+            if (prev?.seed !== data.room.seed && data.room.status === 'playing') {
+              handleSoloStarted(data.room, data.serverNow);
+            }
+            return data.room;
+          });
+          if (data.room.startedAt && data.serverNow) {
+            const elapsed = Math.floor((data.serverNow - data.room.startedAt) / 1000);
+            setTimeLeft(Math.max(0, (data.room.durationSec || 180) - elapsed));
+          }
+        }
+      } catch {
+        // ignore transient errors
+      }
+    }, 1200);
+    return () => clearInterval(timer);
+  }, [soloRoom, onlineUser, board, score, handleSoloStarted]);
+
+  useEffect(() => {
+    if (!soloRoom || soloRoom.status !== 'finished') return;
+    const timer = setInterval(async () => {
+      try {
+        const res = await fetch(
+          `${
+            typeof window !== 'undefined' &&
+            (window.location.protocol === 'file:' || window.location.hostname === 'localhost')
+              ? 'https://toolsbyduchv.pages.dev'
+              : ''
+          }/api/pikachu-room?code=${encodeURIComponent(soloRoom.code)}`
+        );
+        const data = await res.json();
+        if (data?.room?.status === 'playing' && data.room.seed !== soloRoom.seed) {
+          handleSoloStarted(data.room, data.serverNow);
+        }
+      } catch {
+        // ignore
+      }
+    }, 1500);
+    return () => clearInterval(timer);
+  }, [soloRoom, handleSoloStarted]);
+
   useEffect(() => {
     const t = setInterval(() => setFlipKey((k) => k + 1), 30000);
     return () => clearInterval(t);
@@ -424,17 +519,18 @@ export default function PikachuGame() {
 
   useEffect(() => {
     if (paused || gameOver || levelCleared) return;
+    if (soloRoom?.status === 'finished') return;
     const timer = setInterval(() => {
       setTimeLeft((prev) => {
         if (prev <= 1) {
-          setGameOver(true);
+          if (!soloRoom) setGameOver(true);
           return 0;
         }
         return prev - 1;
       });
     }, 1000);
     return () => clearInterval(timer);
-  }, [paused, gameOver, levelCleared]);
+  }, [paused, gameOver, levelCleared, soloRoom]);
 
   const tileMap = useMemo(() => {
     const map = new Map();
@@ -532,7 +628,21 @@ export default function PikachuGame() {
           const remaining = countRemainingTiles(afterGravity);
 
           if (remaining === 0) {
-            setLevelCleared(true);
+            if (soloRoom && onlineUser) {
+              apiPikachuRoom({
+                action: 'sync',
+                code: soloRoom.code,
+                userKey: onlineUser.key,
+                score: score + 10 + (nextCombo > 1 ? (nextCombo - 1) * 5 : 0),
+                remaining: 0,
+              })
+                .then((d) => {
+                  if (d?.room) setSoloRoom(d.room);
+                })
+                .catch(() => {});
+            } else {
+              setLevelCleared(true);
+            }
             return afterGravity;
           }
 
@@ -609,6 +719,17 @@ export default function PikachuGame() {
 
         <div className="flex items-center gap-1.5">
           <button
+            onClick={() => setShowSoloModal(true)}
+            className={`px-2.5 py-1.5 rounded-xl border text-xs font-extrabold flex items-center gap-1.5 transition hover:-translate-y-0.5 cursor-pointer ${
+              soloRoom
+                ? 'bg-emerald-400 text-slate-950 border-emerald-300'
+                : 'bg-amber-400 hover:bg-amber-300 text-slate-950 border-amber-300'
+            }`}
+          >
+            <Swords className="w-3.5 h-3.5" />
+            <span>{soloRoom ? `Solo #${soloRoom.code}` : 'Solo 1v1'}</span>
+          </button>
+          <button
             onClick={() => setPaused((p) => !p)}
             title={paused ? 'Tiếp tục' : 'Tạm dừng'}
             className="p-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 transition hover:-translate-y-0.5 cursor-pointer"
@@ -635,6 +756,38 @@ export default function PikachuGame() {
           </button>
         </div>
       </div>
+
+      {/* Live Solo 1v1 Opponent Bar */}
+      {soloRoom && soloRoom.players?.host && (
+        <div className="max-w-[660px] w-full mx-auto mb-1.5 rounded-2xl bg-[#1E1B4B]/90 border border-amber-400/40 px-3 py-2 flex items-center justify-between gap-2 text-xs">
+          {(() => {
+            const isHost = soloRoom.players.host.key === onlineUser?.key;
+            const me = isHost ? soloRoom.players.host : soloRoom.players.guest;
+            const opp = isHost ? soloRoom.players.guest : soloRoom.players.host;
+            const myPairs = Math.ceil(countRemainingTiles(board) / 2);
+            const oppPairs = opp ? Math.ceil((opp.remaining || 0) / 2) : 72;
+            return (
+              <>
+                <div className="flex items-center gap-1.5">
+                  <span className="font-black text-emerald-300">{me?.name || 'Bạn'}</span>
+                  <span className="text-slate-300 font-bold">
+                    {score}đ • còn {myPairs} cặp
+                  </span>
+                </div>
+                <div className="font-mono font-black text-amber-300 px-2 py-0.5 rounded bg-black/40">
+                  {Math.floor(timeLeft / 60)}:{String(timeLeft % 60).padStart(2, '0')}
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-slate-300 font-bold">
+                    {opp ? `${opp.score}đ • còn ${oppPairs} cặp` : 'Chờ đối thủ'}
+                  </span>
+                  <span className="font-black text-rose-300">{opp?.name || '...'}</span>
+                </div>
+              </>
+            );
+          })()}
+        </div>
+      )}
 
       {/* 5-Box HUD Bar matching reference image */}
       <div className="max-w-[660px] w-full mx-auto grid grid-cols-5 gap-2 py-1.5">
@@ -872,6 +1025,95 @@ export default function PikachuGame() {
           </div>
         </div>
       )}
+      {/* Solo Match Finished Modal */}
+      {soloRoom?.status === 'finished' && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+          <div className="w-full max-w-[350px] rounded-3xl bg-[#1E293B] border border-amber-400/50 p-6 text-center space-y-4 shadow-2xl">
+            {(() => {
+              const isWin = soloRoom.winner === onlineUser?.key;
+              const isDraw = soloRoom.winner === 'draw';
+              const h = soloRoom.players.host;
+              const g = soloRoom.players.guest;
+              return (
+                <>
+                  <div className="text-4xl">{isDraw ? '🤝' : isWin ? '🏆' : '😅'}</div>
+                  <div className="space-y-1">
+                    <h3
+                      className={`text-xl font-black ${
+                        isDraw
+                          ? 'text-sky-300'
+                          : isWin
+                          ? 'text-emerald-300'
+                          : 'text-rose-300'
+                      }`}
+                    >
+                      {isDraw ? 'Hòa nhau!' : isWin ? 'Bạn đã thắng!' : 'Bạn đã thua!'}
+                    </h3>
+                    <p className="text-xs text-slate-300">
+                      {soloRoom.winReason === 'cleared'
+                        ? 'Hoàn thành sạch bảng trước đối thủ'
+                        : 'Hết thời gian thi đấu'}
+                    </p>
+                  </div>
+                  <div className="rounded-2xl bg-slate-900/80 border border-slate-700 p-3 grid grid-cols-2 gap-2 text-xs">
+                    <div>
+                      <div className="font-bold text-slate-400">{h?.name}</div>
+                      <div className="text-base font-black text-amber-300">{h?.score}đ</div>
+                    </div>
+                    <div>
+                      <div className="font-bold text-slate-400">{g?.name}</div>
+                      <div className="text-base font-black text-sky-300">{g?.score}đ</div>
+                    </div>
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => {
+                        setSoloRoom(null);
+                        handleRestartGame();
+                      }}
+                      className="flex-1 py-2.5 rounded-xl bg-slate-800 text-slate-200 font-bold text-xs cursor-pointer"
+                    >
+                      Chơi đơn
+                    </button>
+                    <button
+                      disabled={rematchLoading}
+                      onClick={async () => {
+                        setRematchLoading(true);
+                        try {
+                          const data = await apiPikachuRoom({
+                            action: 'rematch',
+                            code: soloRoom.code,
+                          });
+                          if (data?.room) handleSoloStarted(data.room, data.serverNow);
+                        } catch {
+                          // ignore
+                        } finally {
+                          setRematchLoading(false);
+                        }
+                      }}
+                      className="flex-1 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-xs cursor-pointer"
+                    >
+                      {rematchLoading ? 'Đang tạo...' : 'Đấu lại'}
+                    </button>
+                  </div>
+                </>
+              );
+            })()}
+          </div>
+        </div>
+      )}
+
+      {showSoloModal && (
+        <PikachuSoloModal
+          user={onlineUser}
+          onUserChange={setOnlineUser}
+          room={soloRoom}
+          initialRoomCode={initialRoomParam}
+          onRoomStarted={handleSoloStarted}
+          onClose={() => setShowSoloModal(false)}
+        />
+      )}
+
       {autoShuffleToast && (
         <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-indigo-950/95 border border-amber-400/60 text-amber-200 text-xs font-extrabold shadow-xl animate-bounce">
           Hết đôi ghép — Đã tự động xáo lại bảng!
