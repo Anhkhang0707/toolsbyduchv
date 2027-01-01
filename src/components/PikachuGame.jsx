@@ -14,6 +14,7 @@ import {
   Clock,
 } from 'lucide-react';
 import PikachuSoloModal from './PikachuSoloModal';
+import ConfirmLeaveModal from './ConfirmLeaveModal';
 import { apiPikachuRoom, apiGetPikachuRoom, loadLocalUser } from '../utils/onlineApi';
 
 const ROWS = 9;
@@ -447,6 +448,7 @@ export default function PikachuGame() {
   const [showSoloModal, setShowSoloModal] = useState(() => !!initialRoomParam);
   const [soloRoom, setSoloRoom] = useState(null);
   const [pvpStage, setPvpStage] = useState(1);
+  const [confirmLeaveOpen, setConfirmLeaveOpen] = useState(false);
   const [rematchLoading, setRematchLoading] = useState(false);
 
   const handleSoloStarted = useCallback((room, serverNow) => {
@@ -857,7 +859,7 @@ export default function PikachuGame() {
           </button>
           {soloRoom && (
             <button
-              onClick={handleLeaveSolo}
+              onClick={() => setConfirmLeaveOpen(true)}
               title="Thoát trận PvP"
               className="px-2.5 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/40 text-rose-200 text-xs font-extrabold flex items-center gap-1 transition cursor-pointer"
             >
@@ -1276,6 +1278,15 @@ export default function PikachuGame() {
           onClose={() => setShowSoloModal(false)}
         />
       )}
+
+      <ConfirmLeaveModal
+        open={confirmLeaveOpen}
+        onCancel={() => setConfirmLeaveOpen(false)}
+        onConfirm={() => {
+          setConfirmLeaveOpen(false);
+          handleLeaveSolo();
+        }}
+      />
 
       {autoShuffleToast && (
         <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-indigo-950/95 border border-amber-400/60 text-amber-200 text-xs font-extrabold shadow-xl animate-bounce">

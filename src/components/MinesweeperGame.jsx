@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Flag, Shovel, Trophy, X, Swords, Pause, Play, LogOut } from 'lucide-react';
 import PvpRoomModal from './PvpRoomModal';
+import ConfirmLeaveModal from './ConfirmLeaveModal';
 import { apiPvpRoom, apiGetPvpRoom, loadLocalUser } from '../utils/onlineApi';
 
 const LEVELS = [
@@ -214,6 +215,7 @@ export default function MinesweeperGame() {
   const [showPvpModal, setShowPvpModal] = useState(() => !!initialPvpRoom);
   const [pvpRoom, setPvpRoom] = useState(null);
   const [pvpPaused, setPvpPaused] = useState(false);
+  const [confirmLeaveOpen, setConfirmLeaveOpen] = useState(false);
 
   const handlePvpStarted = useCallback((room) => {
     const lvId = room.config?.levelId || 'easy';
@@ -485,18 +487,7 @@ export default function MinesweeperGame() {
                 <span>{pvpPaused ? 'Tiếp' : 'Dừng'}</span>
               </button>
               <button
-                onClick={async () => {
-                  try {
-                    await apiPvpRoom({
-                      action: 'leave',
-                      game: 'minesweeper',
-                      code: pvpRoom.code,
-                      userKey: onlineUser.key,
-                    });
-                  } catch {}
-                  setPvpRoom(null);
-                  startNewGame(levelId);
-                }}
+                onClick={() => setConfirmLeaveOpen(true)}
                 className="px-2 py-1 rounded-lg bg-rose-500/20 border border-rose-400/40 text-[11px] font-bold text-rose-200 flex items-center gap-1 cursor-pointer"
               >
                 <LogOut className="w-3 h-3" />
@@ -709,6 +700,26 @@ export default function MinesweeperGame() {
           onClose={() => setShowPvpModal(false)}
         />
       )}
+
+      <ConfirmLeaveModal
+        open={confirmLeaveOpen}
+        onCancel={() => setConfirmLeaveOpen(false)}
+        onConfirm={async () => {
+          setConfirmLeaveOpen(false);
+          if (pvpRoom && onlineUser) {
+            try {
+              await apiPvpRoom({
+                action: 'leave',
+                game: 'minesweeper',
+                code: pvpRoom.code,
+                userKey: onlineUser.key,
+              });
+            } catch {}
+          }
+          setPvpRoom(null);
+          startNewGame(levelId);
+        }}
+      />
 
       {/* Footer */}
       <footer className="pt-6 pb-1 text-center">

@@ -144,7 +144,8 @@ export async function onRequest(context) {
         }
       }
 
-      return Response.json({ room, serverNow: Date.now() }, { headers: CORS_HEADERS });
+      const chat = (await kv.get(`pvp_chat:${game}:${code}`, { type: 'json' })) || [];
+      return Response.json({ room, chat, serverNow: Date.now() }, { headers: CORS_HEADERS });
     }
 
     if (request.method === 'POST') {
@@ -211,7 +212,8 @@ export async function onRequest(context) {
 
         await kv.put(roomKey(game, code), JSON.stringify(room), { expirationTtl: ROOM_TTL });
         await addOpenRoom(kv, room);
-        return Response.json({ room, serverNow: Date.now() }, { headers: CORS_HEADERS });
+        const chat = (await kv.get(`pvp_chat:${game}:${code}`, { type: 'json' })) || [];
+      return Response.json({ room, chat, serverNow: Date.now() }, { headers: CORS_HEADERS });
       }
 
       const code = String(body?.code || '').trim();
@@ -230,6 +232,27 @@ export async function onRequest(context) {
         return Response.json({ ok: true }, { headers: CORS_HEADERS });
       }
 
+      if (action === 'chat') {
+        const userKey = String(body?.userKey || '');
+        const userName = String(body?.userName || '').trim();
+        const text = String(body?.text || '').trim().slice(0, 200);
+        if (!userKey || !text) {
+          return Response.json({ error: 'Nội dung chat trống' }, { status: 400, headers: CORS_HEADERS });
+        }
+        const chatKey = `pvp_chat:${game}:${code}`;
+        const list = (await kv.get(chatKey, { type: 'json' })) || [];
+        list.push({
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          senderKey: userKey,
+          senderName: userName || 'Người chơi',
+          text,
+          at: Date.now(),
+        });
+        const nextList = list.slice(-40);
+        await kv.put(chatKey, JSON.stringify(nextList), { expirationTtl: ROOM_TTL });
+        return Response.json({ chat: nextList, serverNow: Date.now() }, { headers: CORS_HEADERS });
+      }
+
       if (action === 'join') {
         const userKey = String(body?.userKey || '');
         const userName = String(body?.userName || '').trim();
@@ -237,7 +260,8 @@ export async function onRequest(context) {
           return Response.json({ error: 'Vui lòng nhập tên trước' }, { status: 400, headers: CORS_HEADERS });
         }
         if (room.players.host.key === userKey) {
-          return Response.json({ room, serverNow: Date.now() }, { headers: CORS_HEADERS });
+          const chat = (await kv.get(`pvp_chat:${game}:${code}`, { type: 'json' })) || [];
+      return Response.json({ room, chat, serverNow: Date.now() }, { headers: CORS_HEADERS });
         }
         if (room.players.guest && room.players.guest.key !== userKey) {
           return Response.json({ error: 'Phòng đã đủ 2 người chơi' }, { status: 409, headers: CORS_HEADERS });
@@ -261,13 +285,15 @@ export async function onRequest(context) {
         }
         await kv.put(roomKey(game, code), JSON.stringify(room), { expirationTtl: ROOM_TTL });
         await removeOpenRoom(kv, game, code);
-        return Response.json({ room, serverNow: Date.now() }, { headers: CORS_HEADERS });
+        const chat = (await kv.get(`pvp_chat:${game}:${code}`, { type: 'json' })) || [];
+      return Response.json({ room, chat, serverNow: Date.now() }, { headers: CORS_HEADERS });
       }
 
       if (action === 'move') {
         const userKey = String(body?.userKey || '');
         if (room.status !== 'playing' || room.pausedBy) {
-          return Response.json({ room, serverNow: Date.now() }, { headers: CORS_HEADERS });
+          const chat = (await kv.get(`pvp_chat:${game}:${code}`, { type: 'json' })) || [];
+      return Response.json({ room, chat, serverNow: Date.now() }, { headers: CORS_HEADERS });
         }
         const isHost = room.players.host.key === userKey;
         const isGuest = room.players.guest?.key === userKey;
@@ -277,7 +303,8 @@ export async function onRequest(context) {
 
         const mySide = isHost ? room.players.host.side : room.players.guest.side;
         if (room.state.turn !== mySide) {
-          return Response.json({ room, serverNow: Date.now() }, { headers: CORS_HEADERS });
+          const chat = (await kv.get(`pvp_chat:${game}:${code}`, { type: 'json' })) || [];
+      return Response.json({ room, chat, serverNow: Date.now() }, { headers: CORS_HEADERS });
         }
 
         const now = Date.now();
@@ -333,7 +360,8 @@ export async function onRequest(context) {
             await kv.put(roomKey(game, code), JSON.stringify(room), { expirationTtl: ROOM_TTL });
           }
         }
-        return Response.json({ room, serverNow: Date.now() }, { headers: CORS_HEADERS });
+        const chat = (await kv.get(`pvp_chat:${game}:${code}`, { type: 'json' })) || [];
+      return Response.json({ room, chat, serverNow: Date.now() }, { headers: CORS_HEADERS });
       }
 
       if (action === 'toggle_pause') {
@@ -341,7 +369,8 @@ export async function onRequest(context) {
         const userName = String(body?.userName || '').trim();
         const shouldPause = !!body?.paused;
         if (room.status !== 'playing') {
-          return Response.json({ room, serverNow: Date.now() }, { headers: CORS_HEADERS });
+          const chat = (await kv.get(`pvp_chat:${game}:${code}`, { type: 'json' })) || [];
+      return Response.json({ room, chat, serverNow: Date.now() }, { headers: CORS_HEADERS });
         }
 
         if (shouldPause && !room.pausedBy) {
@@ -364,7 +393,8 @@ export async function onRequest(context) {
         }
         await kv.put(roomKey(game, code), JSON.stringify(room), { expirationTtl: ROOM_TTL });
         room = await attachMineStates(kv, room);
-        return Response.json({ room, serverNow: Date.now() }, { headers: CORS_HEADERS });
+        const chat = (await kv.get(`pvp_chat:${game}:${code}`, { type: 'json' })) || [];
+      return Response.json({ room, chat, serverNow: Date.now() }, { headers: CORS_HEADERS });
       }
 
       if (action === 'leave') {
@@ -387,7 +417,8 @@ export async function onRequest(context) {
           room.pausedAt = null;
         }
         await kv.put(roomKey(game, code), JSON.stringify(room), { expirationTtl: ROOM_TTL });
-        return Response.json({ room, serverNow: Date.now() }, { headers: CORS_HEADERS });
+        const chat = (await kv.get(`pvp_chat:${game}:${code}`, { type: 'json' })) || [];
+      return Response.json({ room, chat, serverNow: Date.now() }, { headers: CORS_HEADERS });
       }
 
       if (action === 'rematch') {
@@ -437,7 +468,8 @@ export async function onRequest(context) {
               ]
             : []),
         ]);
-        return Response.json({ room, serverNow: Date.now() }, { headers: CORS_HEADERS });
+        const chat = (await kv.get(`pvp_chat:${game}:${code}`, { type: 'json' })) || [];
+      return Response.json({ room, chat, serverNow: Date.now() }, { headers: CORS_HEADERS });
       }
 
       return Response.json({ error: 'Unknown action' }, { status: 400, headers: CORS_HEADERS });

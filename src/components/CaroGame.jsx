@@ -17,6 +17,8 @@ import {
   LogOut,
 } from 'lucide-react';
 import PvpRoomModal from './PvpRoomModal';
+import PvpChatBox from './PvpChatBox';
+import ConfirmLeaveModal from './ConfirmLeaveModal';
 import { apiPvpRoom, apiGetPvpRoom, loadLocalUser } from '../utils/onlineApi';
 
 const VIEW_SIZE = 15; // 15x15 viewport window sliding across infinite grid
@@ -323,6 +325,8 @@ export default function CaroGame() {
   const [pvpRoom, setPvpRoom] = useState(null);
   const [pvpMoveSeq, setPvpMoveSeq] = useState(0);
   const [pvpPaused, setPvpPaused] = useState(false);
+  const [pvpChat, setPvpChat] = useState([]);
+  const [confirmLeaveOpen, setConfirmLeaveOpen] = useState(false);
 
   const mySide = useMemo(() => {
     if (!pvpRoom || !onlineUser) return null;
@@ -358,6 +362,7 @@ export default function CaroGame() {
     const timer = setInterval(async () => {
       try {
         const data = await apiGetPvpRoom('caro', code);
+        if (Array.isArray(data?.chat)) setPvpChat(data.chat);
         if (data?.room) {
           const r = data.room;
           setPvpRoom(r);
@@ -664,18 +669,7 @@ export default function CaroGame() {
               <span>{pvpPaused ? 'Tiếp' : 'Dừng'}</span>
             </button>
             <button
-              onClick={async () => {
-                try {
-                  await apiPvpRoom({
-                    action: 'leave',
-                    game: 'caro',
-                    code: pvpRoom.code,
-                    userKey: onlineUser.key,
-                  });
-                } catch {}
-                setPvpRoom(null);
-                resetGame(true);
-              }}
+              onClick={() => setConfirmLeaveOpen(true)}
               className="px-2.5 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/40 text-rose-200 text-xs font-bold flex items-center gap-1 cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5" />
@@ -802,7 +796,8 @@ export default function CaroGame() {
         </button>
       </div>
 
-      {/* Draggable Infinite Viewport Grid (15x15 window) */}
+      {/* Draggable Infinite Viewport Grid (15x15 window) + Side Chat */}
+      <div className={pvpRoom ? 'mt-2 grid grid-cols-1 lg:grid-cols-[1fr_270px] gap-4 items-start' : ''}>
       <div
         onPointerDown={(e) => {
           movedDuringDragRef.current = false;
@@ -902,6 +897,31 @@ export default function CaroGame() {
         </div>
       </div>
 
+      {pvpRoom && onlineUser && (
+        <PvpChatBox
+          messages={pvpChat}
+          currentUserKey={onlineUser.key}
+          title={`Chat với ${
+            pvpRoom.players?.host?.key === onlineUser.key
+              ? pvpRoom.players?.guest?.name || 'đối thủ'
+              : pvpRoom.players?.host?.name || 'đối thủ'
+          }`}
+          heightClass="h-[220px] lg:h-[320px]"
+          onSend={async (text) => {
+            const d = await apiPvpRoom({
+              action: 'chat',
+              game: 'caro',
+              code: pvpRoom.code,
+              userKey: onlineUser.key,
+              userName: onlineUser.name,
+              text,
+            });
+            if (Array.isArray(d?.chat)) setPvpChat(d.chat);
+          }}
+        />
+      )}
+      </div>
+
       {/* Winner Banner */}
       {winner && (
         <div className="mt-3 rounded-2xl bg-sky-500/20 border border-sky-400/50 p-3.5 flex items-center justify-between gap-2">
@@ -958,6 +978,26 @@ export default function CaroGame() {
           onClose={() => setShowPvpModal(false)}
         />
       )}
+
+      <ConfirmLeaveModal
+        open={confirmLeaveOpen}
+        onCancel={() => setConfirmLeaveOpen(false)}
+        onConfirm={async () => {
+          setConfirmLeaveOpen(false);
+          if (pvpRoom && onlineUser) {
+            try {
+              await apiPvpRoom({
+                action: 'leave',
+                game: 'caro',
+                code: pvpRoom.code,
+                userKey: onlineUser.key,
+              });
+            } catch {}
+          }
+          setPvpRoom(null);
+          resetGame(true);
+        }}
+      />
 
       {/* Footer */}
       <footer className="pt-6 pb-1 text-center">

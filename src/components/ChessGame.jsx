@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { RotateCcw, Bot, Users, Trophy, Undo2, Clock, Swords, Pause, Play, LogOut } from 'lucide-react';
 import PvpRoomModal from './PvpRoomModal';
+import PvpChatBox from './PvpChatBox';
+import ConfirmLeaveModal from './ConfirmLeaveModal';
 import { apiPvpRoom, apiGetPvpRoom, loadLocalUser } from '../utils/onlineApi';
 
 const PIECE_VALUES = { K: 10000, Q: 900, R: 500, B: 330, N: 320, P: 100 };
@@ -427,6 +429,8 @@ export default function ChessGame() {
   const [showPvpModal, setShowPvpModal] = useState(() => !!initialPvpRoom);
   const [pvpRoom, setPvpRoom] = useState(null);
   const [pvpPaused, setPvpPaused] = useState(false);
+  const [pvpChat, setPvpChat] = useState([]);
+  const [confirmLeaveOpen, setConfirmLeaveOpen] = useState(false);
 
   const mySide = useMemo(() => {
     if (!pvpRoom || !onlineUser) return null;
@@ -462,6 +466,7 @@ export default function ChessGame() {
     const timer = setInterval(async () => {
       try {
         const data = await apiGetPvpRoom('chess', code);
+        if (Array.isArray(data?.chat)) setPvpChat(data.chat);
         if (data?.room) {
           const r = data.room;
           setPvpRoom(r);
@@ -800,18 +805,7 @@ export default function ChessGame() {
               <span>{pvpPaused ? 'Tiếp' : 'Dừng'}</span>
             </button>
             <button
-              onClick={async () => {
-                try {
-                  await apiPvpRoom({
-                    action: 'leave',
-                    game: 'chess',
-                    code: pvpRoom.code,
-                    userKey: onlineUser.key,
-                  });
-                } catch {}
-                setPvpRoom(null);
-                resetGame(true);
-              }}
+              onClick={() => setConfirmLeaveOpen(true)}
               className="px-2.5 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/40 text-rose-200 text-xs font-bold flex items-center gap-1 cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5" />
@@ -893,8 +887,9 @@ export default function ChessGame() {
         </div>
       )}
 
-      {/* 8x8 3D Wooden Chessboard */}
-      <div className="mt-3 p-2 rounded-2xl bg-gradient-to-b from-[#6B482B] to-[#4A2F1B] border-t border-[#9C724D] border-b-[6px] border-[#2E1B0E] shadow-[0_18px_40px_rgba(0,0,0,0.65)] w-full max-w-[540px] mx-auto">
+      {/* 8x8 3D Wooden Chessboard + Side Chat */}
+      <div className={pvpRoom ? 'mt-3 grid grid-cols-1 lg:grid-cols-[1fr_270px] gap-4 items-start' : ''}>
+      <div className={`${pvpRoom ? '' : 'mt-3 '}p-2 rounded-2xl bg-gradient-to-b from-[#6B482B] to-[#4A2F1B] border-t border-[#9C724D] border-b-[6px] border-[#2E1B0E] shadow-[0_18px_40px_rgba(0,0,0,0.65)] w-full max-w-[540px] mx-auto`}>
         <div className="rounded-lg overflow-hidden border border-[#3E2716] shadow-inner">
           <div className="grid grid-cols-8">
             {board.map((row, r) =>
@@ -973,6 +968,31 @@ export default function ChessGame() {
         </div>
       </div>
 
+      {pvpRoom && onlineUser && (
+        <PvpChatBox
+          messages={pvpChat}
+          currentUserKey={onlineUser.key}
+          title={`Chat với ${
+            pvpRoom.players?.host?.key === onlineUser.key
+              ? pvpRoom.players?.guest?.name || 'đối thủ'
+              : pvpRoom.players?.host?.name || 'đối thủ'
+          }`}
+          heightClass="h-[220px] lg:h-[320px]"
+          onSend={async (text) => {
+            const d = await apiPvpRoom({
+              action: 'chat',
+              game: 'chess',
+              code: pvpRoom.code,
+              userKey: onlineUser.key,
+              userName: onlineUser.name,
+              text,
+            });
+            if (Array.isArray(d?.chat)) setPvpChat(d.chat);
+          }}
+        />
+      )}
+      </div>
+
       {/* Result Banner */}
       {result && (
         <div className="mt-3 rounded-2xl bg-violet-500/20 border border-violet-400/50 p-3.5 flex items-center justify-between gap-2">
@@ -1037,6 +1057,26 @@ export default function ChessGame() {
           onClose={() => setShowPvpModal(false)}
         />
       )}
+
+      <ConfirmLeaveModal
+        open={confirmLeaveOpen}
+        onCancel={() => setConfirmLeaveOpen(false)}
+        onConfirm={async () => {
+          setConfirmLeaveOpen(false);
+          if (pvpRoom && onlineUser) {
+            try {
+              await apiPvpRoom({
+                action: 'leave',
+                game: 'chess',
+                code: pvpRoom.code,
+                userKey: onlineUser.key,
+              });
+            } catch {}
+          }
+          setPvpRoom(null);
+          resetGame(true);
+        }}
+      />
 
       {/* Footer */}
       <footer className="pt-6 pb-1 text-center">

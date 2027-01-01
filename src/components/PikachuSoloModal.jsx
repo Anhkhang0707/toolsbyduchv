@@ -14,7 +14,9 @@ import {
   Play,
   Users,
   Settings2,
+  CheckCircle2,
 } from 'lucide-react';
+import PvpChatBox from './PvpChatBox';
 import {
   apiLoginOrRegister,
   apiGetProfile,
@@ -69,7 +71,11 @@ export default function PikachuSoloModal({
 
   const [roomLoading, setRoomLoading] = useState(false);
   const [roomError, setRoomError] = useState('');
-  const [waitingRoom, setWaitingRoom] = useState(room?.status === 'waiting' ? room : null);
+  const [waitingRoom, setWaitingRoom] = useState(
+    room?.status === 'waiting' || room?.status === 'countdown' ? room : null
+  );
+  const [chatMessages, setChatMessages] = useState([]);
+  const [countdownSec, setCountdownSec] = useState(null);
   const [openRooms, setOpenRooms] = useState([]);
   const [loadingRooms, setLoadingRooms] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -111,15 +117,19 @@ export default function PikachuSoloModal({
       .catch(() => {});
   }, [tab]);
 
-  // Poll waiting room until game starts or host closes
+  // Poll waiting/countdown room + chat until game starts or host closes
   useEffect(() => {
-    if (!waitingRoom || waitingRoom.status !== 'waiting') return;
+    if (!waitingRoom || (waitingRoom.status !== 'waiting' && waitingRoom.status !== 'countdown')) return;
     const timer = setInterval(async () => {
       try {
         const data = await apiGetPikachuRoom(waitingRoom.code);
+        if (Array.isArray(data?.chat)) {
+          setChatMessages(data.chat);
+        }
         if (data?.room) {
           if (data.room.status === 'playing') {
             setWaitingRoom(null);
+            setCountdownSec(null);
             onRoomStarted(data.room, data.serverNow);
           } else {
             setWaitingRoom(data.room);
@@ -128,12 +138,28 @@ export default function PikachuSoloModal({
       } catch (err) {
         if (String(err?.message || '').includes('Không tìm thấy')) {
           setWaitingRoom(null);
+          setCountdownSec(null);
           setRoomError('Chủ phòng đã hủy phòng.');
         }
       }
-    }, 1200);
+    }, 1000);
     return () => clearInterval(timer);
   }, [waitingRoom, onRoomStarted]);
+
+  // Smooth local countdown display 5 -> 4 -> 3 -> 2 -> 1
+  useEffect(() => {
+    if (waitingRoom?.status !== 'countdown' || !waitingRoom?.countdownEndAt) {
+      setCountdownSec(null);
+      return;
+    }
+    const updateCd = () => {
+      const rem = Math.ceil((waitingRoom.countdownEndAt - Date.now()) / 1000);
+      setCountdownSec(Math.max(1, rem));
+    };
+    updateCd();
+    const t = setInterval(updateCd, 200);
+    return () => clearInterval(t);
+  }, [waitingRoom?.status, waitingRoom?.countdownEndAt]);
 
   const handleAuthSubmit = async (e) => {
     e.preventDefault();
@@ -216,14 +242,42 @@ export default function PikachuSoloModal({
         code: waitingRoom.code,
         userKey: user.key,
       });
-      if (data?.room?.status === 'playing') {
-        setWaitingRoom(null);
-        onRoomStarted(data.room, data.serverNow);
+      if (data?.room?.status === 'countdown' || data?.room?.status === 'playing') {
+        setWaitingRoom(data.room);
       }
     } catch (err) {
       setRoomError(err.message);
     } finally {
       setRoomLoading(false);
+    }
+  };
+
+  const handleToggleReady = async () => {
+    if (!waitingRoom || !user) return;
+    setRoomError('');
+    try {
+      const data = await apiPikachuRoom({
+        action: 'toggle_ready',
+        code: waitingRoom.code,
+        userKey: user.key,
+      });
+      if (data?.room) setWaitingRoom(data.room);
+    } catch (err) {
+      setRoomError(err.message);
+    }
+  };
+
+  const handleSendChat = async (text) => {
+    if (!waitingRoom || !user) return;
+    const data = await apiPikachuRoom({
+      action: 'chat',
+      code: waitingRoom.code,
+      userKey: user.key,
+      userName: user.name,
+      text,
+    });
+    if (Array.isArray(data?.chat)) {
+      setChatMessages(data.chat);
     }
   };
 
@@ -253,6 +307,8 @@ export default function PikachuSoloModal({
   };
 
   const isWaitingHost = waitingRoom?.players?.[0]?.key === user?.key;
+  const myWaitingPlayer = waitingRoom?.players?.find((p) => p.key === user?.key);
+  const allOthersReady = (waitingRoom?.players || []).every((p) => p.isHost || p.ready);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
@@ -364,7 +420,18 @@ export default function PikachuSoloModal({
             {tab === 'play' && (
               <div className="space-y-3">
                 {waitingRoom ? (
-                  <div className="rounded-2xl bg-indigo-950/60 border border-amber-400/50 p-4 space-y-3">
+                  <div className="rounded-2xl bg-indigo-950/60 border border-amber-400/50 p-4 space-y-3 relative overflow-hidden">
+                    {waitingRoom.status === 'countdown' && countdownSec !== null && (
+                      <div className="rounded-2xl bg-amber-400/20 border border-amber-400/60 p-4 text-center space-y-1 animate-pulse">
+                        <div className="text-xs font-extrabold uppercase tracking-wider text-amber-200">
+                          Chuẩn bị vào trận! Bắt đầu sau
+                        </div>
+                        <div className="text-5xl font-black text-amber-300 font-mono">
+                          {countdownSec}s
+                        </div>
+                      </div>
+                    )}
+
                     <div className="text-center">
                       <div className="text-xs font-bold text-slate-300">
                         Mã phòng ({waitingRoom.players?.length || 1}/{waitingRoom.maxPlayers || 5} người)
@@ -384,7 +451,7 @@ export default function PikachuSoloModal({
                       </div>
                     </div>
 
-                    {/* Player list */}
+                    {/* Player list with Ready status */}
                     <div className="space-y-1.5">
                       {(waitingRoom.players || []).map((p, idx) => (
                         <div
@@ -400,14 +467,32 @@ export default function PikachuSoloModal({
                               </span>
                             )}
                           </div>
-                          {p.isHost && (
+                          {p.isHost ? (
                             <span className="text-[10px] px-2 py-0.5 rounded bg-amber-400/20 text-amber-300 font-bold">
                               Chủ phòng
+                            </span>
+                          ) : p.ready ? (
+                            <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold flex items-center gap-1">
+                              <CheckCircle2 className="w-3 h-3" />
+                              Sẵn sàng
+                            </span>
+                          ) : (
+                            <span className="text-[10px] px-2 py-0.5 rounded bg-slate-800 text-slate-400 font-bold">
+                              Chưa sẵn sàng
                             </span>
                           )}
                         </div>
                       ))}
                     </div>
+
+                    {/* Waiting Room Chat */}
+                    <PvpChatBox
+                      messages={chatMessages}
+                      currentUserKey={user.key}
+                      onSend={handleSendChat}
+                      title="Chat phòng chờ"
+                      heightClass="h-[115px]"
+                    />
 
                     <div className="flex flex-wrap gap-2">
                       <button
@@ -418,14 +503,37 @@ export default function PikachuSoloModal({
                         <span>{copied ? 'Đã copy!' : 'Copy link mời'}</span>
                       </button>
 
-                      {isWaitingHost && (
+                      {isWaitingHost ? (
                         <button
                           onClick={handleStartNow}
-                          disabled={roomLoading || (waitingRoom.players?.length || 0) < 2}
+                          disabled={
+                            roomLoading ||
+                            waitingRoom.status === 'countdown' ||
+                            (waitingRoom.players?.length || 0) < 2 ||
+                            !allOthersReady
+                          }
+                          title={!allOthersReady ? 'Đợi mọi người bấm Sẵn sàng' : 'Bắt đầu đếm ngược 5 giây'}
                           className="flex-1 py-2.5 px-3 rounded-xl bg-emerald-400 hover:bg-emerald-300 disabled:opacity-45 text-slate-950 font-extrabold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
                         >
                           <Play className="w-4 h-4" />
-                          <span>Bắt đầu ngay</span>
+                          <span>
+                            {waitingRoom.status === 'countdown'
+                              ? `Đang đếm (${countdownSec}s)`
+                              : 'Bắt đầu (5s)'}
+                          </span>
+                        </button>
+                      ) : (
+                        <button
+                          onClick={handleToggleReady}
+                          disabled={waitingRoom.status === 'countdown'}
+                          className={`flex-1 py-2.5 px-3 rounded-xl font-extrabold text-xs flex items-center justify-center gap-1.5 cursor-pointer ${
+                            myWaitingPlayer?.ready
+                              ? 'bg-emerald-500/25 border border-emerald-400 text-emerald-300'
+                              : 'bg-emerald-400 hover:bg-emerald-300 text-slate-950'
+                          }`}
+                        >
+                          <CheckCircle2 className="w-4 h-4" />
+                          <span>{myWaitingPlayer?.ready ? 'Đã sẵn sàng' : 'Sẵn sàng'}</span>
                         </button>
                       )}
 
