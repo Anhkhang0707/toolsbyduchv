@@ -221,9 +221,10 @@ function createSeededRng(seed) {
   };
 }
 
-function generateInitialBoard(level, seed = null) {
+function generateInitialBoard(_level, seed = null) {
   const rng = seed ? createSeededRng(seed) : Math.random;
-  const numTypes = Math.min(TILE_SET.length, 24 + Math.min(12, (level - 1) * 2));
+  // Always use all 36 Pokemon types: 36 types × 2 pairs each = 72 pairs (144 cells)
+  const numTypes = TILE_SET.length;
   const pool = [];
   const pairCount = TOTAL_CELLS / 2; // 72 pairs
   for (let i = 0; i < pairCount; i++) {
