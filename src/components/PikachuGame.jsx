@@ -15,7 +15,9 @@ import {
 } from 'lucide-react';
 import PikachuSoloModal from './PikachuSoloModal';
 import ConfirmLeaveModal from './ConfirmLeaveModal';
+import PvpChatBox from './PvpChatBox';
 import { apiPikachuRoom, apiGetPikachuRoom, loadLocalUser } from '../utils/onlineApi';
+import { playJoinSound } from '../utils/soundEffects';
 
 const ROWS = 9;
 const COLS = 16;
@@ -448,10 +450,13 @@ export default function PikachuGame() {
   const [showSoloModal, setShowSoloModal] = useState(() => !!initialRoomParam);
   const [soloRoom, setSoloRoom] = useState(null);
   const [pvpStage, setPvpStage] = useState(1);
+  const [pvpChat, setPvpChat] = useState([]);
+  const [showNewbieTip, setShowNewbieTip] = useState(true);
   const [confirmLeaveOpen, setConfirmLeaveOpen] = useState(false);
   const [rematchLoading, setRematchLoading] = useState(false);
 
   const handleSoloStarted = useCallback((room, serverNow) => {
+    playJoinSound();
     const cfg = room.config || {};
     const rows = cfg.rows || ROWS;
     const cols = cfg.cols || COLS;
@@ -488,6 +493,9 @@ export default function PikachuGame() {
     const timer = setInterval(async () => {
       try {
         const data = await apiGetPikachuRoom(roomCode);
+        if (Array.isArray(data?.chat)) {
+          setPvpChat(data.chat);
+        }
         if (data?.room) {
           if (data.room.seed !== currentSeed && data.room.status === 'playing') {
             handleSoloStarted(data.room, data.serverNow);
@@ -897,6 +905,26 @@ export default function PikachuGame() {
         </div>
       </div>
 
+      {/* Newbie Hint Banner at Top */}
+      {showNewbieTip && (
+        <div className="max-w-[860px] w-full mx-auto mb-1.5 rounded-xl bg-indigo-950/80 border border-amber-400/35 px-3 py-1.5 flex items-center justify-between gap-2 text-[11px] text-amber-100">
+          <span>
+            💡 <strong className="text-amber-300">Mẹo cho người mới:</strong> Khi bí đường, bấm nút{' '}
+            <strong className="text-violet-300">Đảo</strong> (xáo lại bảng) hoặc{' '}
+            <strong className="text-emerald-300">Gợi ý</strong> (chỉ cặp nối được) ngay bên dưới!
+          </span>
+          <button
+            onClick={() => setShowNewbieTip(false)}
+            className="text-slate-400 hover:text-white font-bold px-1 cursor-pointer"
+            title="Ẩn hướng dẫn"
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
+      {/* Sticky Top Wrapper: Opponents + HUD + Countdown Timer */}
+      <div className="sticky top-0 z-30 bg-[#1C1238]/95 backdrop-blur-md pt-1 pb-1.5 -mx-2 px-2 sm:-mx-5 sm:px-5 border-b border-indigo-400/20 shadow-md">
       {/* Live Multi-Player PvP Scoreboard (up to 5 players) */}
       {soloRoom && Array.isArray(soloRoom.players) && (
         <div className="max-w-[820px] w-full mx-auto mb-1.5 rounded-2xl bg-[#1E1B4B]/90 border border-amber-400/40 px-3 py-2 flex flex-wrap items-center justify-center gap-2 text-xs">
@@ -1020,18 +1048,41 @@ export default function PikachuGame() {
           />
         </div>
       </div>
+      </div>
 
+      {/* Board + Side Chat in PvP */}
+      <div className={soloRoom ? 'max-w-[1140px] w-full mx-auto grid grid-cols-1 lg:grid-cols-[1fr_270px] gap-4 items-start py-1' : 'contents'}>
       {/* 16x9 Board Area */}
       <div className="relative max-w-[840px] w-full mx-auto flex-1 flex items-center justify-center py-1">
         <div className="relative w-full p-1.5 sm:p-2.5 rounded-2xl bg-[#0F172A]/65 border border-indigo-400/20 shadow-2xl">
-          {/* Paused Overlay */}
+          {/* Paused Overlay (with Chat in PvP) */}
           {paused && !gameOver && !levelCleared && (
-            <div className="absolute inset-0 z-30 rounded-2xl bg-slate-950/90 backdrop-blur-sm flex flex-col items-center justify-center gap-3 p-4 text-center">
-              <p className="text-xl font-black text-white">
+            <div className="absolute inset-0 z-30 rounded-2xl bg-slate-950/92 backdrop-blur-sm flex flex-col items-center justify-center gap-3 p-4 text-center overflow-y-auto">
+              <p className="text-lg sm:text-xl font-black text-white">
                 {soloRoom?.pausedBy
                   ? `Đang tạm dừng bởi ${soloRoom.pausedBy.name}`
                   : 'Đang tạm dừng'}
               </p>
+              {soloRoom && onlineUser && (
+                <div className="w-full max-w-[340px] text-left">
+                  <PvpChatBox
+                    messages={pvpChat}
+                    currentUserKey={onlineUser.key}
+                    title="Chat trong lúc tạm dừng"
+                    heightClass="h-[130px]"
+                    onSend={async (text) => {
+                      const d = await apiPikachuRoom({
+                        action: 'chat',
+                        code: soloRoom.code,
+                        userKey: onlineUser.key,
+                        userName: onlineUser.name,
+                        text,
+                      });
+                      if (Array.isArray(d?.chat)) setPvpChat(d.chat);
+                    }}
+                  />
+                </div>
+              )}
               <button
                 onClick={handleTogglePause}
                 className="px-6 py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-extrabold text-sm cursor-pointer"
@@ -1106,6 +1157,26 @@ export default function PikachuGame() {
             })}
           </div>
         </div>
+      </div>
+
+      {soloRoom && onlineUser && (
+        <PvpChatBox
+          messages={pvpChat}
+          currentUserKey={onlineUser.key}
+          title={`Chat phòng #${soloRoom.code}`}
+          heightClass="h-[200px] lg:h-[340px]"
+          onSend={async (text) => {
+            const d = await apiPikachuRoom({
+              action: 'chat',
+              code: soloRoom.code,
+              userKey: onlineUser.key,
+              userName: onlineUser.name,
+              text,
+            });
+            if (Array.isArray(d?.chat)) setPvpChat(d.chat);
+          }}
+        />
+      )}
       </div>
 
       {/* Level Cleared Modal */}

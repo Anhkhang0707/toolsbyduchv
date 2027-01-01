@@ -17,6 +17,7 @@ import {
   apiGetPvpOpenRooms,
   saveLocalUser,
 } from '../utils/onlineApi';
+import { playJoinSound } from '../utils/soundEffects';
 
 const GAME_TITLES = {
   chess: 'Cờ Vua 1vs1',
@@ -73,6 +74,7 @@ export default function PvpRoomModal({
       try {
         const data = await apiGetPvpRoom(game, waitingRoom.code);
         if (data?.room?.status === 'playing') {
+          playJoinSound();
           setWaitingRoom(null);
           onRoomStarted(data.room, data.serverNow);
         }

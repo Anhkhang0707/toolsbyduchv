@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Swords,
   UserCheck,
@@ -17,6 +17,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import PvpChatBox from './PvpChatBox';
+import { playJoinSound } from '../utils/soundEffects';
 import {
   apiLoginOrRegister,
   apiGetProfile,
@@ -76,6 +77,7 @@ export default function PikachuSoloModal({
   );
   const [chatMessages, setChatMessages] = useState([]);
   const [countdownSec, setCountdownSec] = useState(null);
+  const prevPlayerCountRef = useRef(room?.players?.length || 1);
   const [openRooms, setOpenRooms] = useState([]);
   const [loadingRooms, setLoadingRooms] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -127,6 +129,11 @@ export default function PikachuSoloModal({
           setChatMessages(data.chat);
         }
         if (data?.room) {
+          const newCount = data.room.players?.length || 0;
+          if (newCount > prevPlayerCountRef.current) {
+            playJoinSound();
+          }
+          prevPlayerCountRef.current = newCount;
           if (data.room.status === 'playing') {
             setWaitingRoom(null);
             setCountdownSec(null);

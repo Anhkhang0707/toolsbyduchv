@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { MessageCircle, Send } from 'lucide-react';
+import { playChatSound } from '../utils/soundEffects';
 
 export default function PvpChatBox({
   messages = [],
@@ -11,12 +12,21 @@ export default function PvpChatBox({
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const listRef = useRef(null);
+  const lastMsgIdRef = useRef(null);
 
   useEffect(() => {
     if (listRef.current) {
       listRef.current.scrollTop = listRef.current.scrollHeight;
     }
-  }, [messages.length]);
+    const latest = messages[messages.length - 1];
+    if (latest && latest.id !== lastMsgIdRef.current) {
+      const isInitialLoad = lastMsgIdRef.current === null;
+      lastMsgIdRef.current = latest.id;
+      if (!isInitialLoad && latest.senderKey !== currentUserKey) {
+        playChatSound();
+      }
+    }
+  }, [messages, currentUserKey]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
