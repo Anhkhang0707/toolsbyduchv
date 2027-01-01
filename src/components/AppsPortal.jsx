@@ -176,11 +176,11 @@ export default function AppsPortal({ onOpenApp, isStudioMode = false }) {
   const [visitStats, setVisitStats] = useState(null);
   const hasCountedVisitRef = useRef(false);
 
-  // Tự động kích hoạt hiệu ứng lật chữ 3D mỗi 30 giây
+  // Tự động kích hoạt hiệu ứng lật chữ 3D mỗi 7 giây
   useEffect(() => {
     const timer = setInterval(() => {
       setFlipKey((k) => k + 1);
-    }, 30000);
+    }, 7000);
     return () => clearInterval(timer);
   }, []);
 
