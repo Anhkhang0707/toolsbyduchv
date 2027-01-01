@@ -10,12 +10,15 @@ import {
   X,
   PlusCircle,
   LogIn,
+  RefreshCw,
 } from 'lucide-react';
 import {
   apiLoginOrRegister,
   apiGetProfile,
   apiGetLeaderboard,
   apiPikachuRoom,
+  apiGetOpenRooms,
+  apiGetPikachuRoom,
   saveLocalUser,
 } from '../utils/onlineApi';
 
@@ -28,7 +31,6 @@ export default function PikachuSoloModal({
   onClose,
 }) {
   const [nameInput, setNameInput] = useState('');
-  const [pinInput, setPinInput] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState('');
 
@@ -38,10 +40,23 @@ export default function PikachuSoloModal({
   const [roomLoading, setRoomLoading] = useState(false);
   const [roomError, setRoomError] = useState('');
   const [waitingRoom, setWaitingRoom] = useState(room?.status === 'waiting' ? room : null);
+  const [openRooms, setOpenRooms] = useState([]);
+  const [loadingRooms, setLoadingRooms] = useState(false);
   const [copied, setCopied] = useState(false);
   const [leaderboard, setLeaderboard] = useState([]);
 
-  // Refresh profile when opening modal
+  const fetchOpenRooms = async () => {
+    setLoadingRooms(true);
+    try {
+      const list = await apiGetOpenRooms();
+      setOpenRooms(list);
+    } catch {
+      // ignore
+    } finally {
+      setLoadingRooms(false);
+    }
+  };
+
   useEffect(() => {
     if (!user?.key) return;
     apiGetProfile(user.key)
@@ -52,7 +67,13 @@ export default function PikachuSoloModal({
       .catch(() => {});
   }, [user?.key]);
 
-  // Load leaderboard when switching tab
+  useEffect(() => {
+    if (!user || tab !== 'play' || waitingRoom) return;
+    fetchOpenRooms();
+    const t = setInterval(fetchOpenRooms, 4000);
+    return () => clearInterval(t);
+  }, [user, tab, waitingRoom]);
+
   useEffect(() => {
     if (tab !== 'leaderboard') return;
     apiGetLeaderboard()
@@ -65,15 +86,7 @@ export default function PikachuSoloModal({
     if (!waitingRoom || waitingRoom.status !== 'waiting') return;
     const timer = setInterval(async () => {
       try {
-        const res = await fetch(
-          `${
-            typeof window !== 'undefined' &&
-            (window.location.protocol === 'file:' || window.location.hostname === 'localhost')
-              ? 'https://toolsbyduchv.pages.dev'
-              : ''
-          }/api/pikachu-room?code=${encodeURIComponent(waitingRoom.code)}`
-        );
-        const data = await res.json();
+        const data = await apiGetPikachuRoom(waitingRoom.code);
         if (data?.room?.status === 'playing') {
           setWaitingRoom(null);
           onRoomStarted(data.room, data.serverNow);
@@ -81,7 +94,7 @@ export default function PikachuSoloModal({
       } catch {
         // ignore polling error
       }
-    }, 1500);
+    }, 1200);
     return () => clearInterval(timer);
   }, [waitingRoom, onRoomStarted]);
 
@@ -90,7 +103,7 @@ export default function PikachuSoloModal({
     setAuthError('');
     setAuthLoading(true);
     try {
-      const data = await apiLoginOrRegister(nameInput, pinInput);
+      const data = await apiLoginOrRegister(nameInput);
       saveLocalUser(data.user);
       onUserChange(data.user);
     } catch (err) {
@@ -119,23 +132,34 @@ export default function PikachuSoloModal({
     }
   };
 
-  const handleJoinRoom = async (e) => {
-    e.preventDefault();
-    if (!user || !joinCode.trim()) return;
+  const joinRoomByCode = async (targetCode) => {
+    if (!user || !targetCode) return;
     setRoomError('');
     setRoomLoading(true);
     try {
       const data = await apiPikachuRoom({
         action: 'join',
-        code: joinCode.trim(),
+        code: String(targetCode).trim(),
         userKey: user.key,
         userName: user.name,
       });
       onRoomStarted(data.room, data.serverNow);
     } catch (err) {
       setRoomError(err.message);
+      fetchOpenRooms();
     } finally {
       setRoomLoading(false);
+    }
+  };
+
+  const handleCancelWaiting = async () => {
+    if (!waitingRoom) return;
+    const code = waitingRoom.code;
+    setWaitingRoom(null);
+    try {
+      await apiPikachuRoom({ action: 'cancel', code });
+    } catch {
+      // ignore
     }
   };
 
@@ -155,7 +179,7 @@ export default function PikachuSoloModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-      <div className="w-full max-w-[420px] rounded-3xl bg-[#1E293B] border border-indigo-400/40 p-5 space-y-4 shadow-2xl max-h-[88vh] flex flex-col">
+      <div className="w-full max-w-[430px] rounded-3xl bg-[#1E293B] border border-indigo-400/40 p-5 space-y-4 shadow-2xl max-h-[88vh] flex flex-col">
         <div className="flex items-center justify-between">
           <h3 className="font-black text-base text-white flex items-center gap-2">
             <Swords className="w-5 h-5 text-amber-400" />
@@ -172,7 +196,7 @@ export default function PikachuSoloModal({
         {!user ? (
           <form onSubmit={handleAuthSubmit} className="space-y-3">
             <div className="rounded-2xl bg-indigo-950/50 border border-indigo-400/25 p-3 text-xs text-slate-300 leading-relaxed">
-              Nhập <strong className="text-white">Tên</strong> và <strong className="text-amber-300">Mã PIN 4 số</strong> để lưu lịch sử thắng/thua. Nếu tên chưa có, hệ thống tự tạo tài khoản mới ngay (không cần email).
+              Chỉ cần nhập <strong className="text-white">Tên của bạn</strong> để vào đấu Solo và lưu lịch sử thắng/thua (không cần Email hay mã PIN).
             </div>
 
             <div>
@@ -186,24 +210,8 @@ export default function PikachuSoloModal({
                 placeholder="Ví dụ: Duchv"
                 maxLength={20}
                 required
+                autoFocus
                 className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white outline-none focus:border-amber-400"
-              />
-            </div>
-
-            <div>
-              <label className="text-[11px] font-bold text-slate-400 block mb-1">
-                Mã PIN (4 chữ số)
-              </label>
-              <input
-                type="password"
-                inputMode="numeric"
-                pattern="\d{4}"
-                maxLength={4}
-                value={pinInput}
-                onChange={(e) => setPinInput(e.target.value.replace(/\D/g, '').slice(0, 4))}
-                placeholder="••••"
-                required
-                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white tracking-[0.4em] font-mono outline-none focus:border-amber-400"
               />
             </div>
 
@@ -218,7 +226,7 @@ export default function PikachuSoloModal({
               disabled={authLoading}
               className="w-full py-3 rounded-2xl bg-amber-400 hover:bg-amber-300 disabled:opacity-60 text-slate-950 font-extrabold text-sm cursor-pointer transition"
             >
-              {authLoading ? 'Đang xác thực...' : 'Vào sảnh Solo'}
+              {authLoading ? 'Đang vào sảnh...' : 'Vào sảnh Solo'}
             </button>
           </form>
         ) : (
@@ -244,7 +252,7 @@ export default function PikachuSoloModal({
                   onUserChange(null);
                   setWaitingRoom(null);
                 }}
-                title="Đổi tài khoản"
+                title="Đổi tên khác"
                 className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white cursor-pointer"
               >
                 <LogOut className="w-4 h-4" />
@@ -295,7 +303,7 @@ export default function PikachuSoloModal({
                         <span>{copied ? 'Đã copy link!' : 'Copy link mời Zalo'}</span>
                       </button>
                       <button
-                        onClick={() => setWaitingRoom(null)}
+                        onClick={handleCancelWaiting}
                         className="px-3 py-2.5 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold cursor-pointer"
                       >
                         Hủy
@@ -305,7 +313,7 @@ export default function PikachuSoloModal({
                 ) : (
                   <>
                     {/* Create Room */}
-                    <div className="rounded-2xl bg-slate-900/75 border border-slate-700 p-3.5 space-y-2.5">
+                    <div className="rounded-2xl bg-slate-900/75 border border-slate-700 p-3 space-y-2.5">
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-extrabold text-white">Tạo phòng mới</span>
                         <div className="flex gap-1">
@@ -334,12 +342,15 @@ export default function PikachuSoloModal({
                       </button>
                     </div>
 
-                    {/* Join Room */}
+                    {/* Join Room by Code */}
                     <form
-                      onSubmit={handleJoinRoom}
-                      className="rounded-2xl bg-slate-900/75 border border-slate-700 p-3.5 space-y-2.5"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        joinRoomByCode(joinCode);
+                      }}
+                      className="rounded-2xl bg-slate-900/75 border border-slate-700 p-3 space-y-2"
                     >
-                      <div className="text-xs font-extrabold text-white">Vào phòng bằng mã</div>
+                      <div className="text-xs font-extrabold text-white">Vào bằng mã phòng</div>
                       <div className="flex gap-2">
                         <input
                           type="text"
@@ -347,7 +358,7 @@ export default function PikachuSoloModal({
                           maxLength={4}
                           value={joinCode}
                           onChange={(e) => setJoinCode(e.target.value.replace(/\D/g, '').slice(0, 4))}
-                          placeholder="Nhập mã 4 số"
+                          placeholder="Mã 4 số"
                           className="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white font-mono tracking-widest outline-none focus:border-sky-400"
                         />
                         <button
@@ -360,6 +371,55 @@ export default function PikachuSoloModal({
                         </button>
                       </div>
                     </form>
+
+                    {/* Open Rooms List */}
+                    <div className="rounded-2xl bg-slate-900/75 border border-slate-700 p-3 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-extrabold text-white">
+                          Phòng đang trống ({openRooms.length})
+                        </span>
+                        <button
+                          type="button"
+                          onClick={fetchOpenRooms}
+                          className="text-[11px] font-bold text-sky-300 hover:text-sky-200 flex items-center gap-1 cursor-pointer"
+                        >
+                          <RefreshCw className={`w-3 h-3 ${loadingRooms ? 'animate-spin' : ''}`} />
+                          <span>Làm mới</span>
+                        </button>
+                      </div>
+                      {openRooms.length === 0 ? (
+                        <p className="text-[11px] text-slate-400 text-center py-2">
+                          Chưa có phòng nào đang chờ. Hãy tạo phòng mới!
+                        </p>
+                      ) : (
+                        <div className="space-y-1.5 max-h-[140px] overflow-y-auto">
+                          {openRooms.map((r) => (
+                            <div
+                              key={r.code}
+                              className="rounded-xl bg-slate-950/80 border border-slate-800 px-3 py-2 flex items-center justify-between text-xs"
+                            >
+                              <div>
+                                <span className="font-black text-amber-300 font-mono mr-2">
+                                  #{r.code}
+                                </span>
+                                <span className="font-bold text-white">{r.hostName}</span>
+                                <span className="text-[10px] text-slate-400 ml-1.5">
+                                  ({r.durationSec / 60}p)
+                                </span>
+                              </div>
+                              <button
+                                type="button"
+                                disabled={roomLoading}
+                                onClick={() => joinRoomByCode(r.code)}
+                                className="px-3 py-1 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-extrabold text-[11px] cursor-pointer"
+                              >
+                                Vào ngay
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
                   </>
                 )}
 

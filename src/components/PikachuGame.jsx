@@ -12,7 +12,7 @@ import {
   Swords,
 } from 'lucide-react';
 import PikachuSoloModal from './PikachuSoloModal';
-import { apiPikachuRoom, loadLocalUser } from '../utils/onlineApi';
+import { apiPikachuRoom, apiGetPikachuRoom, loadLocalUser } from '../utils/onlineApi';
 
 const ROWS = 9;
 const COLS = 16;
@@ -418,6 +418,10 @@ export default function PikachuGame() {
 
   const audioCtxRef = useRef(null);
   const lastMatchAtRef = useRef(0);
+  const boardRef = useRef(board);
+  const scoreRef = useRef(score);
+  boardRef.current = board;
+  scoreRef.current = score;
 
   const initialRoomParam = useMemo(() => {
     if (typeof window === 'undefined') return '';
@@ -442,32 +446,35 @@ export default function PikachuGame() {
     setSelected(null);
     setMatchPath(null);
     setHintPair(null);
-    setPaused(false);
+    setPaused(!!room.pausedBy);
     setGameOver(false);
     setLevelCleared(false);
     setCombo(0);
   }, []);
 
+  // Stable 1s polling sync for Solo mode (does not reset on every click)
   useEffect(() => {
-    if (!soloRoom || !onlineUser || soloRoom.status === 'finished') return;
+    if (!soloRoom?.code || !onlineUser?.key || soloRoom.status === 'finished') return;
+    const roomCode = soloRoom.code;
+    const currentSeed = soloRoom.seed;
     const timer = setInterval(async () => {
       try {
-        const rem = countRemainingTiles(board);
+        const rem = countRemainingTiles(boardRef.current);
         const data = await apiPikachuRoom({
           action: 'sync',
-          code: soloRoom.code,
+          code: roomCode,
           userKey: onlineUser.key,
-          score,
+          score: scoreRef.current,
           remaining: rem,
         });
         if (data?.room) {
-          setSoloRoom((prev) => {
-            if (prev?.seed !== data.room.seed && data.room.status === 'playing') {
-              handleSoloStarted(data.room, data.serverNow);
-            }
-            return data.room;
-          });
-          if (data.room.startedAt && data.serverNow) {
+          if (data.room.seed !== currentSeed && data.room.status === 'playing') {
+            handleSoloStarted(data.room, data.serverNow);
+            return;
+          }
+          setSoloRoom(data.room);
+          setPaused(!!data.room.pausedBy);
+          if (!data.room.pausedBy && data.room.startedAt && data.serverNow) {
             const elapsed = Math.floor((data.serverNow - data.room.startedAt) / 1000);
             setTimeLeft(Math.max(0, (data.room.durationSec || 180) - elapsed));
           }
@@ -475,24 +482,18 @@ export default function PikachuGame() {
       } catch {
         // ignore transient errors
       }
-    }, 1200);
+    }, 1000);
     return () => clearInterval(timer);
-  }, [soloRoom, onlineUser, board, score, handleSoloStarted]);
+  }, [soloRoom?.code, soloRoom?.status, soloRoom?.seed, onlineUser?.key, handleSoloStarted]);
 
   useEffect(() => {
-    if (!soloRoom || soloRoom.status !== 'finished') return;
+    if (!soloRoom?.code || soloRoom.status !== 'finished') return;
+    const roomCode = soloRoom.code;
+    const currentSeed = soloRoom.seed;
     const timer = setInterval(async () => {
       try {
-        const res = await fetch(
-          `${
-            typeof window !== 'undefined' &&
-            (window.location.protocol === 'file:' || window.location.hostname === 'localhost')
-              ? 'https://toolsbyduchv.pages.dev'
-              : ''
-          }/api/pikachu-room?code=${encodeURIComponent(soloRoom.code)}`
-        );
-        const data = await res.json();
-        if (data?.room?.status === 'playing' && data.room.seed !== soloRoom.seed) {
+        const data = await apiGetPikachuRoom(roomCode);
+        if (data?.room?.status === 'playing' && data.room.seed !== currentSeed) {
           handleSoloStarted(data.room, data.serverNow);
         }
       } catch {
@@ -500,7 +501,29 @@ export default function PikachuGame() {
       }
     }, 1500);
     return () => clearInterval(timer);
-  }, [soloRoom, handleSoloStarted]);
+  }, [soloRoom?.code, soloRoom?.status, soloRoom?.seed, handleSoloStarted]);
+
+  const handleTogglePause = useCallback(async () => {
+    const nextPaused = !paused;
+    setPaused(nextPaused);
+    if (soloRoom && onlineUser && soloRoom.status === 'playing') {
+      try {
+        const data = await apiPikachuRoom({
+          action: 'toggle_pause',
+          code: soloRoom.code,
+          userKey: onlineUser.key,
+          userName: onlineUser.name,
+          paused: nextPaused,
+        });
+        if (data?.room) {
+          setSoloRoom(data.room);
+          setPaused(!!data.room.pausedBy);
+        }
+      } catch {
+        // ignore
+      }
+    }
+  }, [paused, soloRoom, onlineUser]);
 
   useEffect(() => {
     const t = setInterval(() => setFlipKey((k) => k + 1), 30000);
@@ -590,7 +613,8 @@ export default function PikachuGame() {
   }, [board, paused, gameOver, levelCleared, hintsLeft]);
 
   const handleCellClick = (r, c) => {
-    if (paused || gameOver || levelCleared || matchPath) return;
+    if (paused || gameOver || levelCleared) return;
+    if (soloRoom?.status === 'finished') return;
     const val = board[r][c];
     if (!val) return;
 
@@ -619,46 +643,45 @@ export default function PikachuGame() {
 
       const pA = selected;
       const pB = { r, c };
+      const gained = 10 + (nextCombo > 1 ? (nextCombo - 1) * 5 : 0);
+      const nextScore = score + gained;
 
-      setTimeout(() => {
-        setBoard((prev) => {
-          const updated = cloneBoard(prev);
-          updated[pA.r][pA.c] = 0;
-          updated[pB.r][pB.c] = 0;
-          const afterGravity = applyGravity(updated, level);
-          const remaining = countRemainingTiles(afterGravity);
+      const updated = cloneBoard(board);
+      updated[pA.r][pA.c] = 0;
+      updated[pB.r][pB.c] = 0;
+      const afterGravity = applyGravity(updated, level);
+      const remaining = countRemainingTiles(afterGravity);
 
-          if (remaining === 0) {
-            if (soloRoom && onlineUser) {
-              apiPikachuRoom({
-                action: 'sync',
-                code: soloRoom.code,
-                userKey: onlineUser.key,
-                score: score + 10 + (nextCombo > 1 ? (nextCombo - 1) * 5 : 0),
-                remaining: 0,
-              })
-                .then((d) => {
-                  if (d?.room) setSoloRoom(d.room);
-                })
-                .catch(() => {});
-            } else {
-              setLevelCleared(true);
-            }
-            return afterGravity;
-          }
+      if (remaining === 0) {
+        setBoard(afterGravity);
+        if (soloRoom && onlineUser) {
+          apiPikachuRoom({
+            action: 'sync',
+            code: soloRoom.code,
+            userKey: onlineUser.key,
+            score: nextScore,
+            remaining: 0,
+          })
+            .then((d) => {
+              if (d?.room) setSoloRoom(d.room);
+            })
+            .catch(() => {});
+        } else {
+          setLevelCleared(true);
+        }
+      } else if (!findAnyValidPair(afterGravity)) {
+        setAutoShuffleToast(true);
+        setTimeout(() => setAutoShuffleToast(false), 1800);
+        setBoard(shuffleExistingTiles(afterGravity));
+      } else {
+        setBoard(afterGravity);
+      }
 
-          if (!findAnyValidPair(afterGravity)) {
-            setAutoShuffleToast(true);
-            setTimeout(() => setAutoShuffleToast(false), 1800);
-            return shuffleExistingTiles(afterGravity);
-          }
-          return afterGravity;
-        });
-
-        setScore((s) => s + 10 + (nextCombo > 1 ? (nextCombo - 1) * 5 : 0));
+      setScore(nextScore);
+      if (!soloRoom) {
         setTimeLeft((t) => Math.min(BASE_TIME, t + 2));
-        setMatchPath(null);
-      }, 220);
+      }
+      setTimeout(() => setMatchPath(null), 150);
     } else {
       if (soundEnabled) playSound(audioCtxRef, 'wrong');
       setSelected({ r, c });
@@ -731,7 +754,7 @@ export default function PikachuGame() {
             <span>{soloRoom ? `Solo #${soloRoom.code}` : 'Solo 1v1'}</span>
           </button>
           <button
-            onClick={() => setPaused((p) => !p)}
+            onClick={handleTogglePause}
             title={paused ? 'Tiếp tục' : 'Tạm dừng'}
             className="p-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 transition hover:-translate-y-0.5 cursor-pointer"
           >
@@ -869,10 +892,14 @@ export default function PikachuGame() {
         <div className="relative w-full p-1.5 sm:p-2.5 rounded-2xl bg-[#0F172A]/65 border border-indigo-400/20 shadow-2xl">
           {/* Paused Overlay */}
           {paused && !gameOver && !levelCleared && (
-            <div className="absolute inset-0 z-30 rounded-2xl bg-slate-950/90 backdrop-blur-sm flex flex-col items-center justify-center gap-3">
-              <p className="text-xl font-black text-white">Đang tạm dừng</p>
+            <div className="absolute inset-0 z-30 rounded-2xl bg-slate-950/90 backdrop-blur-sm flex flex-col items-center justify-center gap-3 p-4 text-center">
+              <p className="text-xl font-black text-white">
+                {soloRoom?.pausedBy
+                  ? `Đang tạm dừng bởi ${soloRoom.pausedBy.name}`
+                  : 'Đang tạm dừng'}
+              </p>
               <button
-                onClick={() => setPaused(false)}
+                onClick={handleTogglePause}
                 className="px-6 py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-extrabold text-sm cursor-pointer"
               >
                 Tiếp tục

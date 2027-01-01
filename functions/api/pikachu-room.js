@@ -6,6 +6,46 @@ const CORS_HEADERS = {
 };
 
 const ROOM_TTL = 3600; // 1 hour
+const OPEN_ROOMS_KEY = 'pika_open_rooms';
+
+async function addOpenRoom(kv, room) {
+  const list = (await kv.get(OPEN_ROOMS_KEY, { type: 'json' })) || [];
+  const now = Date.now();
+  const filtered = list.filter((r) => r.code !== room.code && now - r.createdAt < 1800 * 1000);
+  filtered.unshift({
+    code: room.code,
+    hostName: room.players.host.name,
+    hostKey: room.players.host.key,
+    durationSec: room.durationSec,
+    createdAt: now,
+  });
+  await kv.put(OPEN_ROOMS_KEY, JSON.stringify(filtered.slice(0, 20)));
+}
+
+async function removeOpenRoom(kv, code) {
+  const list = (await kv.get(OPEN_ROOMS_KEY, { type: 'json' })) || [];
+  const next = list.filter((r) => r.code !== code);
+  if (next.length !== list.length) {
+    await kv.put(OPEN_ROOMS_KEY, JSON.stringify(next));
+  }
+}
+
+async function getActiveOpenRooms(kv) {
+  const list = (await kv.get(OPEN_ROOMS_KEY, { type: 'json' })) || [];
+  const now = Date.now();
+  const valid = [];
+  for (const item of list) {
+    if (now - item.createdAt > 1800 * 1000) continue;
+    const room = await kv.get(`pika_room:${item.code}`, { type: 'json' });
+    if (room && room.status === 'waiting' && !room.players.guest) {
+      valid.push(item);
+    }
+  }
+  if (valid.length !== list.length) {
+    await kv.put(OPEN_ROOMS_KEY, JSON.stringify(valid));
+  }
+  return valid;
+}
 
 async function recordMatchResult(kv, room) {
   if (room.statsRecorded || !room.players.host || !room.players.guest) return;
@@ -46,7 +86,6 @@ async function recordMatchResult(kv, room) {
     updateOne(g, h, guestRes),
   ]);
 
-  // Update compact leaderboard
   const lb = (await kv.get('pikachu_leaderboard', { type: 'json' })) || [];
   const upsert = (u) => {
     if (!u) return;
@@ -68,7 +107,7 @@ async function recordMatchResult(kv, room) {
 }
 
 async function checkTimeoutAndFinalize(kv, room) {
-  if (room.status !== 'playing' || !room.startedAt) return room;
+  if (room.status !== 'playing' || !room.startedAt || room.pausedBy) return room;
   const elapsed = (Date.now() - room.startedAt) / 1000;
   if (elapsed >= room.durationSec && room.players.guest) {
     const h = room.players.host;
@@ -105,13 +144,23 @@ export async function onRequest(context) {
   try {
     if (request.method === 'GET') {
       const url = new URL(request.url);
+      const action = url.searchParams.get('action') || 'room';
+
+      if (action === 'list') {
+        const rooms = await getActiveOpenRooms(kv);
+        return Response.json({ rooms, serverNow: Date.now() }, { headers: CORS_HEADERS });
+      }
+
       const code = String(url.searchParams.get('code') || '').trim();
       if (!code) {
         return Response.json({ error: 'Thiếu mã phòng' }, { status: 400, headers: CORS_HEADERS });
       }
       let room = await kv.get(`pika_room:${code}`, { type: 'json' });
       if (!room) {
-        return Response.json({ error: 'Không tìm thấy phòng hoặc phòng đã hết hạn' }, { status: 404, headers: CORS_HEADERS });
+        return Response.json(
+          { error: 'Không tìm thấy phòng hoặc phòng đã hết hạn' },
+          { status: 404, headers: CORS_HEADERS }
+        );
       }
       room = await checkTimeoutAndFinalize(kv, room);
       return Response.json({ room, serverNow: Date.now() }, { headers: CORS_HEADERS });
@@ -126,7 +175,7 @@ export async function onRequest(context) {
         const userName = String(body?.userName || '').trim();
         const durationSec = [180, 300].includes(Number(body?.durationSec)) ? Number(body.durationSec) : 180;
         if (!userKey || !userName) {
-          return Response.json({ error: 'Vui lòng đăng nhập Tên + PIN trước' }, { status: 400, headers: CORS_HEADERS });
+          return Response.json({ error: 'Vui lòng nhập tên trước' }, { status: 400, headers: CORS_HEADERS });
         }
 
         let code = '';
@@ -146,6 +195,8 @@ export async function onRequest(context) {
           status: 'waiting',
           durationSec,
           startedAt: null,
+          pausedBy: null,
+          pausedAt: null,
           winner: null,
           winReason: null,
           statsRecorded: false,
@@ -155,20 +206,31 @@ export async function onRequest(context) {
           },
         };
         await kv.put(`pika_room:${code}`, JSON.stringify(room), { expirationTtl: ROOM_TTL });
+        await addOpenRoom(kv, room);
         return Response.json({ room, serverNow: Date.now() }, { headers: CORS_HEADERS });
       }
 
       const code = String(body?.code || '').trim();
       let room = code ? await kv.get(`pika_room:${code}`, { type: 'json' }) : null;
       if (!room) {
-        return Response.json({ error: 'Phòng không tồn tại hoặc đã hết hạn' }, { status: 404, headers: CORS_HEADERS });
+        await removeOpenRoom(kv, code);
+        return Response.json(
+          { error: 'Phòng không tồn tại hoặc đã hết hạn' },
+          { status: 404, headers: CORS_HEADERS }
+        );
+      }
+
+      if (action === 'cancel') {
+        await kv.delete(`pika_room:${code}`);
+        await removeOpenRoom(kv, code);
+        return Response.json({ ok: true }, { headers: CORS_HEADERS });
       }
 
       if (action === 'join') {
         const userKey = String(body?.userKey || '');
         const userName = String(body?.userName || '').trim();
         if (!userKey || !userName) {
-          return Response.json({ error: 'Vui lòng đăng nhập Tên + PIN trước' }, { status: 400, headers: CORS_HEADERS });
+          return Response.json({ error: 'Vui lòng nhập tên trước' }, { status: 400, headers: CORS_HEADERS });
         }
         if (room.players.host.key === userKey) {
           return Response.json({ room, serverNow: Date.now() }, { headers: CORS_HEADERS });
@@ -187,6 +249,31 @@ export async function onRequest(context) {
         if (room.status === 'waiting') {
           room.status = 'playing';
           room.startedAt = Date.now();
+          room.pausedBy = null;
+          room.pausedAt = null;
+        }
+        await kv.put(`pika_room:${code}`, JSON.stringify(room), { expirationTtl: ROOM_TTL });
+        await removeOpenRoom(kv, code);
+        return Response.json({ room, serverNow: Date.now() }, { headers: CORS_HEADERS });
+      }
+
+      if (action === 'toggle_pause') {
+        const userKey = String(body?.userKey || '');
+        const userName = String(body?.userName || '').trim();
+        const shouldPause = !!body?.paused;
+        if (room.status !== 'playing') {
+          return Response.json({ room, serverNow: Date.now() }, { headers: CORS_HEADERS });
+        }
+
+        if (shouldPause && !room.pausedBy) {
+          room.pausedBy = { key: userKey, name: userName || 'Đối thủ' };
+          room.pausedAt = Date.now();
+        } else if (!shouldPause && room.pausedBy) {
+          if (room.pausedAt && room.startedAt) {
+            room.startedAt += Date.now() - room.pausedAt;
+          }
+          room.pausedBy = null;
+          room.pausedAt = null;
         }
         await kv.put(`pika_room:${code}`, JSON.stringify(room), { expirationTtl: ROOM_TTL });
         return Response.json({ room, serverNow: Date.now() }, { headers: CORS_HEADERS });
@@ -209,7 +296,7 @@ export async function onRequest(context) {
             room.players.guest.lastSeen = Date.now();
           }
 
-          if (remaining <= 0 && room.players.guest) {
+          if (!room.pausedBy && remaining <= 0 && room.players.guest) {
             room.status = 'finished';
             room.winner = userKey;
             room.winReason = 'cleared';
@@ -228,6 +315,8 @@ export async function onRequest(context) {
         room.seed = Math.floor(Math.random() * 999999) + 1;
         room.status = 'playing';
         room.startedAt = Date.now();
+        room.pausedBy = null;
+        room.pausedAt = null;
         room.winner = null;
         room.winReason = null;
         room.statsRecorded = false;

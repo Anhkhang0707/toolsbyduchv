@@ -29,11 +29,11 @@ export function saveLocalUser(user) {
   }
 }
 
-export async function apiLoginOrRegister(name, pin) {
+export async function apiLoginOrRegister(name) {
   const res = await fetch(`${getApiBase()}/api/auth`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name, pin }),
+    body: JSON.stringify({ name }),
   });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || 'Đăng nhập thất bại');
@@ -70,4 +70,11 @@ export async function apiGetPikachuRoom(code) {
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || 'Không tìm thấy phòng');
   return data;
+}
+
+export async function apiGetOpenRooms() {
+  const res = await fetch(`${getApiBase()}/api/pikachu-room?action=list`);
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Không tải được danh sách phòng');
+  return data.rooms || [];
 }
