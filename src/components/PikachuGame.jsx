@@ -446,6 +446,7 @@ export default function PikachuGame() {
   const [onlineUser, setOnlineUser] = useState(() => loadLocalUser());
   const [showSoloModal, setShowSoloModal] = useState(() => !!initialRoomParam);
   const [soloRoom, setSoloRoom] = useState(null);
+  const [pvpStage, setPvpStage] = useState(1);
   const [rematchLoading, setRematchLoading] = useState(false);
 
   const handleSoloStarted = useCallback((room, serverNow) => {
@@ -458,6 +459,7 @@ export default function PikachuGame() {
     const shuffles = cfg.shufflesPerLevel !== undefined ? cfg.shufflesPerLevel : 1;
 
     setSoloRoom(room);
+    setPvpStage(1);
     setShowSoloModal(false);
     setLevel(startLv);
     setBoard(generateInitialBoard(startLv, room.seed, rows, cols));
@@ -691,28 +693,57 @@ export default function PikachuGame() {
       const updated = cloneBoard(board);
       updated[pA.r][pA.c] = 0;
       updated[pB.r][pB.c] = 0;
-      const afterGravity = applyGravity(
-        updated,
-        level,
-        soloRoom?.config?.gravity || 'auto'
-      );
+      const activeGravity = soloRoom
+        ? (soloRoom.config?.stages?.[pvpStage - 1] || soloRoom.config?.gravity || 'auto')
+        : 'auto';
+      const afterGravity = applyGravity(updated, level, activeGravity);
       const remaining = countRemainingTiles(afterGravity);
 
       if (remaining === 0) {
-        setBoard(afterGravity);
         if (soloRoom && onlineUser) {
-          apiPikachuRoom({
-            action: 'sync',
-            code: soloRoom.code,
-            userKey: onlineUser.key,
-            score: nextScore,
-            remaining: 0,
-          })
-            .then((d) => {
-              if (d?.room) setSoloRoom(d.room);
+          const totalStages = Array.isArray(soloRoom.config?.stages) ? soloRoom.config.stages.length : 1;
+          if (pvpStage < totalStages) {
+            const nextStage = pvpStage + 1;
+            const cfg = soloRoom.config || {};
+            const rows = cfg.rows || ROWS;
+            const cols = cfg.cols || COLS;
+            const nextBoard = generateInitialBoard(nextStage, soloRoom.seed + nextStage * 97, rows, cols);
+            setPvpStage(nextStage);
+            setLevel((lv) => lv + 1);
+            setBoard(nextBoard);
+            setHintsLeft(cfg.hintsPerLevel !== undefined ? cfg.hintsPerLevel : 1);
+            setShufflesLeft(cfg.shufflesPerLevel !== undefined ? cfg.shufflesPerLevel : 1);
+            setCombo(0);
+            apiPikachuRoom({
+              action: 'sync',
+              code: soloRoom.code,
+              userKey: onlineUser.key,
+              score: nextScore,
+              remaining: rows * cols,
+              stage: nextStage,
             })
-            .catch(() => {});
+              .then((d) => {
+                if (d?.room) setSoloRoom(d.room);
+              })
+              .catch(() => {});
+          } else {
+            setBoard(afterGravity);
+            apiPikachuRoom({
+              action: 'sync',
+              code: soloRoom.code,
+              userKey: onlineUser.key,
+              score: nextScore,
+              remaining: 0,
+              stage: pvpStage,
+              status: 'cleared',
+            })
+              .then((d) => {
+                if (d?.room) setSoloRoom(d.room);
+              })
+              .catch(() => {});
+          }
         } else {
+          setBoard(afterGravity);
           setLevelCleared(true);
         }
       } else if (!findAnyValidPair(afterGravity)) {
@@ -731,6 +762,7 @@ export default function PikachuGame() {
           userKey: onlineUser.key,
           score: nextScore,
           remaining,
+          stage: pvpStage,
         })
           .then((d) => {
             if (d?.room) setSoloRoom(d.room);
@@ -753,7 +785,9 @@ export default function PikachuGame() {
   const timePct = Math.max(0, Math.min(100, (timeLeft / activeDuration) * 100));
   const boardRows = board.length - 2;
   const boardCols = board[0].length - 2;
-  const customGravityId = soloRoom?.config?.gravity;
+  const customGravityId = soloRoom
+    ? (soloRoom.config?.stages?.[pvpStage - 1] || soloRoom.config?.gravity)
+    : null;
   const currentMode =
     customGravityId && customGravityId !== 'auto'
       ? LEVEL_MODES.find((m) => m.type === customGravityId) || LEVEL_MODES[0]
@@ -892,6 +926,9 @@ export default function PikachuGame() {
                   </span>
                 ) : (
                   <span className="text-slate-200 font-bold">
+                    {Array.isArray(soloRoom.config?.stages) && soloRoom.config.stages.length > 1
+                      ? `M${isMe ? pvpStage : p.stage || 1}/${soloRoom.config.stages.length} • `
+                      : ''}
                     {displayScore}đ • còn {pairsLeft} cặp
                   </span>
                 )}

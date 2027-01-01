@@ -61,7 +61,7 @@ export default function PikachuSoloModal({
   // Host room settings
   const [maxPlayers, setMaxPlayers] = useState(5);
   const [durationSec, setDurationSec] = useState(180);
-  const [gravity, setGravity] = useState('static');
+  const [stages, setStages] = useState(['static']);
   const [boardSize, setBoardSize] = useState('9x16');
   const [startLevel, setStartLevel] = useState(1);
   const [hintsPerLevel, setHintsPerLevel] = useState(1);
@@ -155,17 +155,20 @@ export default function PikachuSoloModal({
     setRoomError('');
     setRoomLoading(true);
     const sz = SIZE_OPTIONS.find((s) => s.id === boardSize) || SIZE_OPTIONS[2];
+    const safeMaxPlayers = Math.max(2, Math.min(50, Number(maxPlayers) || 5));
+    const safeDuration = Math.max(30, Math.min(3600, Number(durationSec) || 180));
     try {
       const data = await apiPikachuRoom({
         action: 'create',
         userKey: user.key,
         userName: user.name,
-        maxPlayers,
+        maxPlayers: safeMaxPlayers,
         config: {
           rows: sz.rows,
           cols: sz.cols,
-          gravity,
-          durationSec,
+          gravity: stages[0] || 'static',
+          stages,
+          durationSec: safeDuration,
           startLevel,
           hintsPerLevel,
           shufflesPerLevel,
@@ -257,7 +260,7 @@ export default function PikachuSoloModal({
         <div className="flex items-center justify-between">
           <h3 className="font-black text-base text-white flex items-center gap-2">
             <Swords className="w-5 h-5 text-amber-400" />
-            <span>Pikachu PvP (Tối đa 5 người)</span>
+            <span>Pikachu PvP (Nhiều người chơi)</span>
           </h3>
           <button
             onClick={onClose}
@@ -371,8 +374,12 @@ export default function PikachuSoloModal({
                       </div>
                       <div className="text-[11px] text-slate-400 mt-1">
                         {waitingRoom.config?.rows || 9}×{waitingRoom.config?.cols || 16} •{' '}
-                        {GRAVITY_OPTIONS.find((g) => g.id === waitingRoom.config?.gravity)?.label || 'Theo màn'} •{' '}
-                        {Math.floor((waitingRoom.config?.durationSec || 180) / 60)}p •{' '}
+                        {Array.isArray(waitingRoom.config?.stages) && waitingRoom.config.stages.length > 1
+                          ? `${waitingRoom.config.stages.length} màn (${waitingRoom.config.stages
+                              .map((st) => GRAVITY_OPTIONS.find((g) => g.id === st)?.label || st)
+                              .join(' → ')})`
+                          : GRAVITY_OPTIONS.find((g) => g.id === waitingRoom.config?.gravity)?.label || 'Đứng yên'}{' '}
+                        • {waitingRoom.config?.durationSec || 180}s •{' '}
                         {waitingRoom.config?.hintsPerLevel ?? 1} Gợi ý / {waitingRoom.config?.shufflesPerLevel ?? 1} Đảo
                       </div>
                     </div>
@@ -447,15 +454,15 @@ export default function PikachuSoloModal({
 
                       <div className="grid grid-cols-2 gap-2 text-[11px]">
                         <div>
-                          <label className="text-slate-400 font-bold block mb-1">Số người tối đa</label>
-                          <div className="grid grid-cols-4 gap-1">
-                            {[2, 3, 4, 5].map((n) => (
+                          <label className="text-slate-400 font-bold block mb-1">Số người tối đa (2–50)</label>
+                          <div className="flex gap-1">
+                            {[2, 3, 5, 10].map((n) => (
                               <button
                                 key={n}
                                 type="button"
                                 onClick={() => setMaxPlayers(n)}
-                                className={`py-1 rounded-lg font-bold border cursor-pointer ${
-                                  maxPlayers === n
+                                className={`px-2 py-1 rounded-lg font-bold border cursor-pointer ${
+                                  Number(maxPlayers) === n
                                     ? 'bg-amber-400 text-slate-950 border-amber-300'
                                     : 'bg-slate-800 border-slate-700 text-slate-300'
                                 }`}
@@ -463,37 +470,68 @@ export default function PikachuSoloModal({
                                 {n}
                               </button>
                             ))}
+                            <input
+                              type="number"
+                              min={2}
+                              max={50}
+                              value={maxPlayers}
+                              onChange={(e) => setMaxPlayers(e.target.value)}
+                              className="w-14 px-1.5 py-1 rounded-lg bg-slate-950 border border-slate-700 text-white font-bold text-center outline-none focus:border-amber-400"
+                            />
                           </div>
                         </div>
 
                         <div>
-                          <label className="text-slate-400 font-bold block mb-1">Thời gian màn</label>
-                          <select
-                            value={durationSec}
-                            onChange={(e) => setDurationSec(Number(e.target.value))}
-                            className="w-full px-2 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-white font-bold outline-none"
-                          >
-                            <option value={120}>2 phút</option>
-                            <option value={180}>3 phút</option>
-                            <option value={240}>4 phút</option>
-                            <option value={300}>5 phút</option>
-                            <option value={420}>7 phút</option>
-                          </select>
+                          <label className="text-slate-400 font-bold block mb-1">Thời gian (giây, 30–3600)</label>
+                          <div className="flex gap-1">
+                            {[120, 180, 300].map((sec) => (
+                              <button
+                                key={sec}
+                                type="button"
+                                onClick={() => setDurationSec(sec)}
+                                className={`px-2 py-1 rounded-lg font-bold border cursor-pointer ${
+                                  Number(durationSec) === sec
+                                    ? 'bg-sky-400 text-slate-950 border-sky-300'
+                                    : 'bg-slate-800 border-slate-700 text-slate-300'
+                                }`}
+                              >
+                                {sec / 60}p
+                              </button>
+                            ))}
+                            <input
+                              type="number"
+                              min={30}
+                              max={3600}
+                              value={durationSec}
+                              onChange={(e) => setDurationSec(e.target.value)}
+                              className="w-16 px-1.5 py-1 rounded-lg bg-slate-950 border border-slate-700 text-white font-bold text-center outline-none focus:border-sky-400"
+                            />
+                          </div>
                         </div>
 
                         <div>
-                          <label className="text-slate-400 font-bold block mb-1">Kiểu di chuyển</label>
-                          <select
-                            value={gravity}
-                            onChange={(e) => setGravity(e.target.value)}
-                            className="w-full px-2 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-white font-bold outline-none"
-                          >
-                            {GRAVITY_OPTIONS.map((g) => (
-                              <option key={g.id} value={g.id}>
-                                {g.label}
-                              </option>
+                          <label className="text-slate-400 font-bold block mb-1">Số màn để thắng</label>
+                          <div className="flex gap-1">
+                            {[1, 2, 3, 4, 5].map((cnt) => (
+                              <button
+                                key={cnt}
+                                type="button"
+                                onClick={() => {
+                                  const presets = ['static', 'down', 'up', 'left', 'right'];
+                                  setStages((prev) =>
+                                    Array.from({ length: cnt }, (_, idx) => prev[idx] || presets[idx % presets.length])
+                                  );
+                                }}
+                                className={`flex-1 py-1 rounded-lg font-bold border cursor-pointer ${
+                                  stages.length === cnt
+                                    ? 'bg-emerald-400 text-slate-950 border-emerald-300'
+                                    : 'bg-slate-800 border-slate-700 text-slate-300'
+                                }`}
+                              >
+                                {cnt}
+                              </button>
                             ))}
-                          </select>
+                          </div>
                         </div>
 
                         <div>
@@ -539,6 +577,36 @@ export default function PikachuSoloModal({
                               </option>
                             ))}
                           </select>
+                        </div>
+                      </div>
+
+                      {/* Stage-by-stage gravity selection */}
+                      <div className="space-y-1.5 pt-1">
+                        <div className="text-[11px] font-bold text-slate-400">
+                          Kiểu chơi từng màn ({stages.length} màn):
+                        </div>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          {stages.map((st, idx) => (
+                            <div key={idx} className="flex items-center gap-1.5 bg-slate-950/60 border border-slate-800 rounded-lg px-2 py-1">
+                              <span className="text-[10px] font-black text-amber-300 shrink-0">
+                                Màn {idx + 1}:
+                              </span>
+                              <select
+                                value={st}
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  setStages((prev) => prev.map((x, i) => (i === idx ? val : x)));
+                                }}
+                                className="flex-1 bg-transparent text-[11px] text-white font-bold outline-none"
+                              >
+                                {GRAVITY_OPTIONS.map((g) => (
+                                  <option key={g.id} value={g.id} className="bg-slate-900">
+                                    {g.label}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                          ))}
                         </div>
                       </div>
 

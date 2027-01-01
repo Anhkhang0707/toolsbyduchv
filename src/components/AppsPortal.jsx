@@ -19,7 +19,7 @@ import {
   Crown,
 } from 'lucide-react';
 
-function InteractiveAppCard({ app, onOpenApp, onDownload, isStudioMode }) {
+function InteractiveAppCard({ app, onOpenApp, onDownload, isStudioMode, actionLabel = 'Mở ứng dụng' }) {
   const cardRef = useRef(null);
   const btnRef = useRef(null);
   const [spotlight, setSpotlight] = useState({ x: 0, y: 0, active: false });
@@ -136,7 +136,7 @@ function InteractiveAppCard({ app, onOpenApp, onDownload, isStudioMode }) {
           }}
           className={`w-full py-2.5 px-4 rounded-xl font-extrabold text-xs flex items-center justify-center gap-1.5 transition-[background-color,box-shadow,transform] duration-150 ease-out group-hover:shadow-md active:scale-95 cursor-pointer ${app.buttonClass}`}
         >
-          <span>Mở ứng dụng</span>
+          <span>{actionLabel}</span>
           <ArrowUpRight className="w-4 h-4 stroke-[2.5] transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
         </button>
 
@@ -569,6 +569,7 @@ export default function AppsPortal({ onOpenApp, isStudioMode = false }) {
               <InteractiveAppCard
                 key={app.id}
                 app={app}
+                actionLabel="Chơi ngay"
                 isStudioMode={isStudioMode}
                 onOpenApp={onOpenApp}
                 onDownload={(targetApp, platform) =>

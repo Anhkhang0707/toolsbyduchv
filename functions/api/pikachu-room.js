@@ -13,14 +13,17 @@ const VALID_GRAVITIES = ['auto', 'static', 'down', 'up', 'left', 'right', 'cente
 function sanitizeConfig(raw = {}) {
   const rows = [7, 8, 9, 10].includes(Number(raw.rows)) ? Number(raw.rows) : 9;
   const cols = [12, 14, 16, 18].includes(Number(raw.cols)) ? Number(raw.cols) : 16;
-  // Ensure rows * cols is even
   const safeCols = (rows * cols) % 2 === 0 ? cols : 16;
-  const gravity = VALID_GRAVITIES.includes(raw.gravity) ? raw.gravity : 'auto';
-  const durationSec = Math.max(60, Math.min(900, Number(raw.durationSec) || 180));
-  const hintsPerLevel = Math.max(0, Math.min(10, raw.hintsPerLevel !== undefined ? Number(raw.hintsPerLevel) : 1));
-  const shufflesPerLevel = Math.max(0, Math.min(10, raw.shufflesPerLevel !== undefined ? Number(raw.shufflesPerLevel) : 1));
+  const gravity = VALID_GRAVITIES.includes(raw.gravity) ? raw.gravity : 'static';
+  const durationSec = Math.max(30, Math.min(3600, Number(raw.durationSec) || 180));
+  const hintsPerLevel = Math.max(0, Math.min(20, raw.hintsPerLevel !== undefined ? Number(raw.hintsPerLevel) : 1));
+  const shufflesPerLevel = Math.max(0, Math.min(20, raw.shufflesPerLevel !== undefined ? Number(raw.shufflesPerLevel) : 1));
   const startLevel = Math.max(1, Math.min(8, Number(raw.startLevel) || 1));
-  return { rows, cols: safeCols, gravity, durationSec, hintsPerLevel, shufflesPerLevel, startLevel };
+  const rawStages = Array.isArray(raw.stages) && raw.stages.length > 0 ? raw.stages : [gravity];
+  const stages = rawStages
+    .slice(0, 8)
+    .map((s) => (VALID_GRAVITIES.includes(s) ? s : 'static'));
+  return { rows, cols: safeCols, gravity: stages[0], stages, durationSec, hintsPerLevel, shufflesPerLevel, startLevel };
 }
 
 async function addOpenRoom(kv, room) {
@@ -84,6 +87,7 @@ async function attachPlayerStates(kv, room) {
       score: st.score ?? p.score,
       remaining: st.remaining ?? p.remaining,
       level: st.level ?? p.level ?? room.config?.startLevel ?? 1,
+      stage: st.stage ?? p.stage ?? 1,
       status: p.status === 'left' ? 'left' : st.status ?? p.status ?? 'playing',
     };
   });
@@ -95,6 +99,10 @@ function rankPlayers(players) {
     const aLeft = a.status === 'left' ? 1 : 0;
     const bLeft = b.status === 'left' ? 1 : 0;
     if (aLeft !== bLeft) return aLeft - bLeft;
+    const aCleared = a.status === 'cleared' ? 1 : 0;
+    const bCleared = b.status === 'cleared' ? 1 : 0;
+    if (aCleared !== bCleared) return bCleared - aCleared;
+    if ((b.stage || 1) !== (a.stage || 1)) return (b.stage || 1) - (a.stage || 1);
     if ((b.score || 0) !== (a.score || 0)) return (b.score || 0) - (a.score || 0);
     return (a.remaining || 0) - (b.remaining || 0);
   });
@@ -240,7 +248,7 @@ export async function onRequest(context) {
           return Response.json({ error: 'Vui lòng nhập tên trước' }, { status: 400, headers: CORS_HEADERS });
         }
 
-        const maxPlayers = Math.max(2, Math.min(5, Number(body?.maxPlayers) || 5));
+        const maxPlayers = Math.max(2, Math.min(50, Number(body?.maxPlayers) || 5));
         const config = sanitizeConfig({
           ...(body?.config || {}),
           durationSec: body?.config?.durationSec ?? body?.durationSec,
@@ -332,6 +340,7 @@ export async function onRequest(context) {
           score: 0,
           remaining: totalCells,
           level: room.config?.startLevel || 1,
+          stage: 1,
           status: 'playing',
         });
 
@@ -444,18 +453,21 @@ export async function onRequest(context) {
         const totalCells = (room.config?.rows || 9) * (room.config?.cols || 16);
         const remaining = typeof body?.remaining === 'number' ? body.remaining : totalCells;
         const level = Number(body?.level) || room.config?.startLevel || 1;
-        const status = body?.status === 'cleared' ? 'cleared' : 'playing';
+        const totalStages = Array.isArray(room.config?.stages) ? room.config.stages.length : 1;
+        const stage = Math.max(1, Math.min(totalStages, Number(body?.stage) || 1));
+        const allStagesCleared = stage >= totalStages && remaining <= 0;
+        const status = body?.status === 'cleared' || allStagesCleared ? 'cleared' : 'playing';
 
         await kv.put(
           `pika_state:${code}:${userKey}`,
-          JSON.stringify({ score, remaining, level, status, updatedAt: Date.now() }),
+          JSON.stringify({ score, remaining, level, stage, status, updatedAt: Date.now() }),
           { expirationTtl: ROOM_TTL }
         );
 
         room = await attachPlayerStates(kv, room);
         room = await checkTimeoutAndFinalize(kv, room);
 
-        if (room.status === 'playing' && !room.pausedBy && remaining <= 0 && room.players.length >= 2) {
+        if (room.status === 'playing' && !room.pausedBy && allStagesCleared && room.players.length >= 2) {
           room.status = 'finished';
           room.winner = userKey;
           room.winReason = 'cleared';
