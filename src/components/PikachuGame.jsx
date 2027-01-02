@@ -14,6 +14,8 @@ import {
   Clock,
   Maximize2,
   Minimize2,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import PikachuSoloModal from './PikachuSoloModal';
 import ConfirmLeaveModal from './ConfirmLeaveModal';
@@ -457,6 +459,7 @@ export default function PikachuGame() {
   const [confirmLeaveOpen, setConfirmLeaveOpen] = useState(false);
   const [rematchLoading, setRematchLoading] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [boardZoom, setBoardZoom] = useState(1);
   const [isPortrait, setIsPortrait] = useState(() =>
     typeof window !== 'undefined' ? window.innerHeight > window.innerWidth : false
   );
@@ -471,6 +474,7 @@ export default function PikachuGame() {
   const toggleFullscreenLandscape = useCallback(async () => {
     const next = !isFullscreen;
     setIsFullscreen(next);
+    setBoardZoom(1);
     try {
       if (next) {
         if (gameRootRef.current?.requestFullscreen && !document.fullscreenElement) {
@@ -977,8 +981,8 @@ export default function PikachuGame() {
 
       {/* Compact Landscape Bar when Fullscreen */}
       {isFullscreen && (
-        <div className="flex items-center justify-between gap-2 px-2 py-1 mb-1 rounded-xl bg-slate-950/75 border border-indigo-400/25 text-[11px] shrink-0">
-          <div className="flex items-center gap-2 font-bold">
+        <div className="flex items-center justify-between gap-2 px-2 py-1 mb-1 rounded-xl bg-slate-950/80 border border-indigo-400/25 text-[11px] shrink-0">
+          <div className="flex items-center gap-1.5 font-bold flex-wrap">
             <span className="font-mono font-black text-amber-300">
               {String(Math.floor(timeLeft / 60)).padStart(2, '0')}:{String(timeLeft % 60).padStart(2, '0')}
             </span>
@@ -998,6 +1002,25 @@ export default function PikachuGame() {
             >
               Gợi:{hintsLeft}
             </button>
+            <div className="flex items-center gap-1 ml-1 bg-slate-900 rounded-lg px-1 py-0.5 border border-slate-700">
+              <button
+                onClick={() => setBoardZoom((z) => Math.max(0.8, +(z - 0.15).toFixed(2)))}
+                title="Thu nhỏ"
+                className="p-0.5 text-slate-300 hover:text-white cursor-pointer"
+              >
+                <ZoomOut className="w-3.5 h-3.5" />
+              </button>
+              <span className="text-[10px] font-mono text-slate-200 min-w-[32px] text-center">
+                {Math.round(boardZoom * 100)}%
+              </span>
+              <button
+                onClick={() => setBoardZoom((z) => Math.min(1.8, +(z + 0.15).toFixed(2)))}
+                title="Phóng to"
+                className="p-0.5 text-slate-300 hover:text-white cursor-pointer"
+              >
+                <ZoomIn className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
           {soloRoom && Array.isArray(soloRoom.players) && (
             <div className="flex items-center gap-1.5 overflow-x-auto max-w-[55%]">
@@ -1166,9 +1189,36 @@ export default function PikachuGame() {
       </div>
 
       {/* Board + Side Chat in PvP */}
-      <div className={soloRoom ? 'max-w-[1140px] w-full mx-auto grid grid-cols-1 lg:grid-cols-[1fr_270px] gap-4 items-start py-1' : 'contents'}>
+      <div
+        className={
+          isFullscreen
+            ? `flex-1 min-h-0 w-full overflow-auto touch-pan-x touch-pan-y flex ${
+                boardZoom > 1 ? 'items-start justify-start' : 'items-center justify-center'
+              }`
+            : soloRoom
+            ? 'max-w-[1140px] w-full mx-auto grid grid-cols-1 lg:grid-cols-[1fr_270px] gap-4 items-start py-1'
+            : 'contents'
+        }
+      >
       {/* 16x9 Board Area */}
-      <div className="relative max-w-[840px] w-full mx-auto flex-1 flex items-center justify-center py-1">
+      <div
+        style={
+          isFullscreen
+            ? {
+                width:
+                  boardZoom <= 1
+                    ? `min(98%, calc(${needCssRotate ? '100dvw' : '100dvh'} - 96px) * ${boardCols} / ${boardRows} * ${boardZoom})`
+                    : `${Math.round(boardZoom * 100)}%`,
+                minWidth: boardZoom > 1 ? `${Math.round(boardZoom * 100)}%` : undefined,
+              }
+            : undefined
+        }
+        className={
+          isFullscreen
+            ? 'relative mx-auto shrink-0 py-0.5'
+            : 'relative max-w-[840px] w-full mx-auto flex-1 flex items-center justify-center py-1'
+        }
+      >
         <div className="relative w-full p-1.5 sm:p-2.5 rounded-2xl bg-[#0F172A]/65 border border-indigo-400/20 shadow-2xl">
           {/* Paused Overlay (with Chat in PvP) */}
           {paused && !gameOver && !levelCleared && (
@@ -1274,7 +1324,7 @@ export default function PikachuGame() {
         </div>
       </div>
 
-      {soloRoom && onlineUser && (
+      {!isFullscreen && soloRoom && onlineUser && (
         <PvpChatBox
           messages={pvpChat}
           currentUserKey={onlineUser.key}
