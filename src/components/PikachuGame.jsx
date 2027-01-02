@@ -1004,18 +1004,18 @@ export default function PikachuGame() {
             </button>
             <div className="flex items-center gap-1 ml-1 bg-slate-900 rounded-lg px-1 py-0.5 border border-slate-700">
               <button
-                onClick={() => setBoardZoom((z) => Math.max(0.8, +(z - 0.15).toFixed(2)))}
-                title="Thu nhỏ"
+                onClick={() => setBoardZoom((z) => Math.max(0.8, +(z - 0.05).toFixed(2)))}
+                title="Thu nhỏ 5%"
                 className="p-0.5 text-slate-300 hover:text-white cursor-pointer"
               >
                 <ZoomOut className="w-3.5 h-3.5" />
               </button>
-              <span className="text-[10px] font-mono text-slate-200 min-w-[32px] text-center">
+              <span className="text-[10px] font-mono text-slate-200 min-w-[34px] text-center">
                 {Math.round(boardZoom * 100)}%
               </span>
               <button
-                onClick={() => setBoardZoom((z) => Math.min(1.8, +(z + 0.15).toFixed(2)))}
-                title="Phóng to"
+                onClick={() => setBoardZoom((z) => Math.min(1.6, +(z + 0.05).toFixed(2)))}
+                title="Phóng to 5%"
                 className="p-0.5 text-slate-300 hover:text-white cursor-pointer"
               >
                 <ZoomIn className="w-3.5 h-3.5" />
@@ -1192,8 +1192,8 @@ export default function PikachuGame() {
       <div
         className={
           isFullscreen
-            ? `flex-1 min-h-0 w-full overflow-auto touch-pan-x touch-pan-y flex ${
-                boardZoom > 1 ? 'items-start justify-start' : 'items-center justify-center'
+            ? `flex-1 min-h-0 w-full overflow-y-auto overflow-x-hidden touch-pan-y flex ${
+                boardZoom > 1 ? 'items-start justify-center' : 'items-center justify-center'
               }`
             : soloRoom
             ? 'max-w-[1140px] w-full mx-auto grid grid-cols-1 lg:grid-cols-[1fr_270px] gap-4 items-start py-1'
@@ -1205,11 +1205,8 @@ export default function PikachuGame() {
         style={
           isFullscreen
             ? {
-                width:
-                  boardZoom <= 1
-                    ? `min(98%, calc(${needCssRotate ? '100dvw' : '100dvh'} - 96px) * ${boardCols} / ${boardRows} * ${boardZoom})`
-                    : `${Math.round(boardZoom * 100)}%`,
-                minWidth: boardZoom > 1 ? `${Math.round(boardZoom * 100)}%` : undefined,
+                width: `min(100%, calc((${needCssRotate ? '100dvw' : '100dvh'} - 96px) * ${boardCols} / ${boardRows} * ${boardZoom}))`,
+                maxWidth: '100%',
               }
             : undefined
         }
