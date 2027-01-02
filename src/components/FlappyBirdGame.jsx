@@ -180,6 +180,7 @@ export default function FlappyBirdGame() {
     dead: false,
     started: false,
     countdown: 0,
+    countdownEndAt: 0,
     rng: seededRng(12345),
     pipeCounter: 0,
   });
@@ -205,6 +206,7 @@ export default function FlappyBirdGame() {
       dead: false,
       started: false,
       countdown: startCountdown,
+      countdownEndAt: startCountdown > 0 ? Date.now() + startCountdown * 1000 : 0,
       rng,
       pipeCounter: 4,
     };
@@ -218,23 +220,6 @@ export default function FlappyBirdGame() {
   useEffect(() => {
     resetLocal();
   }, [resetLocal]);
-
-  // 5-second start line countdown in PvP
-  useEffect(() => {
-    if (readyCountdown <= 0) {
-      stateRef.current.countdown = 0;
-      return;
-    }
-    const t = setTimeout(() => {
-      const next = readyCountdown - 1;
-      setReadyCountdown(next);
-      stateRef.current.countdown = next;
-      if (next === 0 && pvpRoom) {
-        stateRef.current.started = true;
-      }
-    }, 1000);
-    return () => clearTimeout(t);
-  }, [readyCountdown, pvpRoom]);
 
   const handlePvpStarted = useCallback(
     (room) => {
@@ -351,10 +336,22 @@ export default function FlappyBirdGame() {
         st.groundScroll = (st.groundScroll + (st.started ? PIPE_SPEED : 60) * dt) % 24;
       }
 
-      if (!paused && st.countdown > 0) {
-        // Bob gently at starting line during 5s countdown
-        st.birdY = PLAY_H / 2 + Math.sin(now / 180) * 6;
-        st.birdV = 0;
+      if (!paused && st.countdownEndAt > 0) {
+        const rem = Math.ceil((st.countdownEndAt - Date.now()) / 1000);
+        if (rem > 0) {
+          if (st.countdown !== rem) {
+            st.countdown = rem;
+            setReadyCountdown(rem);
+          }
+          // Bob gently at starting line during 5s countdown
+          st.birdY = PLAY_H / 2 + Math.sin(now / 180) * 6;
+          st.birdV = 0;
+        } else {
+          st.countdownEndAt = 0;
+          st.countdown = 0;
+          st.started = true;
+          setReadyCountdown(0);
+        }
       } else if (!paused && st.started && !st.dead) {
         st.birdV += GRAVITY * dt;
         st.birdY += st.birdV * dt;
