@@ -31,43 +31,49 @@ function seededRng(seed) {
   };
 }
 
-function drawPixelBird(ctx, x, y, angle, palette, wingPhase, alpha = 1, label = '') {
+function drawPixelBird(ctx, x, y, angle, palette, wingPhase, alpha = 1, label = '', isHighlighted = false) {
   ctx.save();
   ctx.globalAlpha = alpha;
+
+  // Highlight aura ring for player's own bird
+  if (isHighlighted) {
+    const pulse = 22 + Math.sin(performance.now() / 140) * 2.5;
+    ctx.beginPath();
+    ctx.arc(x, y, pulse, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(250, 204, 21, 0.22)';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#FEF08A';
+    ctx.stroke();
+  }
+
   ctx.translate(x, y);
   ctx.rotate(Math.max(-0.45, Math.min(0.6, angle)));
 
-  // Pixel-art bird (scaled 2x from 16x12 grid, crisp outline)
   const p = 2;
-  // Black outline silhouette
   ctx.fillStyle = '#1E1B18';
   ctx.fillRect(-7 * p, -5 * p, 13 * p, 10 * p);
   ctx.fillRect(-8 * p, -3 * p, 15 * p, 6 * p);
   ctx.fillRect(-5 * p, -6 * p, 9 * p, 12 * p);
 
-  // Body
   ctx.fillStyle = palette.body;
   ctx.fillRect(-6 * p, -4 * p, 11 * p, 8 * p);
   ctx.fillRect(-5 * p, -5 * p, 9 * p, 10 * p);
 
-  // Belly shade
   ctx.fillStyle = palette.shade;
   ctx.fillRect(-5 * p, 2 * p, 9 * p, 3 * p);
 
-  // White Eye + pupil
   ctx.fillStyle = '#FFFFFF';
   ctx.fillRect(1 * p, -4 * p, 4 * p, 4 * p);
   ctx.fillStyle = '#1E1B18';
   ctx.fillRect(3 * p, -3 * p, 2 * p, 2 * p);
 
-  // Wing flapping
   const wingOffset = wingPhase > 0.5 ? -1 * p : 1 * p;
   ctx.fillStyle = '#1E1B18';
   ctx.fillRect(-6 * p, -1 * p + wingOffset, 6 * p, 4 * p);
   ctx.fillStyle = palette.wing;
   ctx.fillRect(-5 * p, 0 * p + wingOffset, 4 * p, 2 * p);
 
-  // Big Red/Orange Beak
   ctx.fillStyle = '#1E1B18';
   ctx.fillRect(3 * p, 0, 6 * p, 4 * p);
   ctx.fillStyle = palette.beak;
@@ -78,13 +84,22 @@ function drawPixelBird(ctx, x, y, angle, palette, wingPhase, alpha = 1, label = 
 
   if (label) {
     ctx.save();
-    ctx.globalAlpha = Math.max(0.75, alpha);
-    ctx.font = 'bold 10px monospace';
+    ctx.globalAlpha = isHighlighted ? 1 : Math.max(0.8, alpha);
+    ctx.font = isHighlighted ? 'bold 11px sans-serif' : 'bold 10px sans-serif';
+    const tw = ctx.measureText(label).width + 10;
+    const bx = x - tw / 2;
+    const by = y - 34;
+    ctx.fillStyle = isHighlighted ? '#10B981' : 'rgba(15, 23, 42, 0.78)';
+    ctx.strokeStyle = isHighlighted ? '#FFFFFF' : 'rgba(255,255,255,0.4)';
+    ctx.lineWidth = isHighlighted ? 1.5 : 1;
+    ctx.beginPath();
+    ctx.roundRect(bx, by, tw, 15, 5);
+    ctx.fill();
+    ctx.stroke();
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#0F172A';
-    ctx.fillText(label, x + 1, y - 19);
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fillText(label, x, y - 20);
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = isHighlighted ? '#052E16' : '#F8FAFC';
+    ctx.fillText(label, x, by + 7.5);
     ctx.restore();
   }
 }
@@ -96,7 +111,6 @@ function drawClassicPipe(ctx, x, topH, gap, isFinishPipe = false) {
   const drawSegment = (sx, sy, sw, sh, isCap) => {
     if (sh <= 0) return;
     if (isFinishPipe) {
-      // Checkered racing finish pipe like reference image 1
       const tile = 7;
       ctx.save();
       ctx.beginPath();
@@ -111,7 +125,6 @@ function drawClassicPipe(ctx, x, topH, gap, isFinishPipe = false) {
       }
       ctx.restore();
     } else {
-      // Classic green pipe with 3D highlight & dark stripes
       ctx.fillStyle = '#55B82C';
       ctx.fillRect(sx, sy, sw, sh);
       ctx.fillStyle = '#9CE659';
@@ -126,11 +139,9 @@ function drawClassicPipe(ctx, x, topH, gap, isFinishPipe = false) {
     ctx.strokeRect(sx, sy, sw, sh);
   };
 
-  // Top pipe body & cap
   drawSegment(x, 0, PIPE_W, Math.max(0, topH - capH), false);
   drawSegment(x - capExtra, Math.max(0, topH - capH), PIPE_W + capExtra * 2, capH, true);
 
-  // Bottom pipe cap & body
   const botY = topH + gap;
   drawSegment(x - capExtra, botY, PIPE_W + capExtra * 2, capH, true);
   drawSegment(x, botY + capH, PIPE_W, Math.max(0, PLAY_H - botY - capH), false);
@@ -142,6 +153,7 @@ export default function FlappyBirdGame() {
   const [dead, setDead] = useState(false);
   const [paused, setPaused] = useState(false);
   const [cheers, setCheers] = useState([]);
+  const [readyCountdown, setReadyCountdown] = useState(0);
 
   const initialPvpRoom = useMemo(() => {
     if (typeof window === 'undefined') return '';
@@ -155,6 +167,9 @@ export default function FlappyBirdGame() {
 
   const canvasRef = useRef(null);
   const seenEventIdsRef = useRef(new Set());
+  const oppPhysicsRef = useRef({}); // { [key]: { y, v, targetY, targetV, dist, lastSyncAt } }
+  const lastPushAtRef = useRef(0);
+
   const stateRef = useRef({
     birdY: PLAY_H / 2,
     birdV: 0,
@@ -164,17 +179,18 @@ export default function FlappyBirdGame() {
     score: 0,
     dead: false,
     started: false,
+    countdown: 0,
     rng: seededRng(12345),
     pipeCounter: 0,
   });
 
-  const resetLocal = useCallback((seed = null) => {
+  const resetLocal = useCallback((seed = null, startCountdown = 0) => {
     const rng = seededRng(seed || Math.floor(Math.random() * 999999) + 1);
     const pipes = [];
     for (let i = 0; i < 4; i++) {
       pipes.push({
         idx: i + 1,
-        x: W + 80 + i * 205,
+        x: W + 110 + i * 205,
         topH: 65 + rng() * (PLAY_H - PIPE_GAP - 135),
         passed: false,
       });
@@ -188,25 +204,44 @@ export default function FlappyBirdGame() {
       score: 0,
       dead: false,
       started: false,
+      countdown: startCountdown,
       rng,
       pipeCounter: 4,
     };
+    oppPhysicsRef.current = {};
     setScore(0);
     setDead(false);
     setPaused(false);
+    setReadyCountdown(startCountdown);
   }, []);
 
   useEffect(() => {
     resetLocal();
   }, [resetLocal]);
 
+  // 5-second start line countdown in PvP
+  useEffect(() => {
+    if (readyCountdown <= 0) {
+      stateRef.current.countdown = 0;
+      return;
+    }
+    const t = setTimeout(() => {
+      const next = readyCountdown - 1;
+      setReadyCountdown(next);
+      stateRef.current.countdown = next;
+      if (next === 0 && pvpRoom) {
+        stateRef.current.started = true;
+      }
+    }, 1000);
+    return () => clearTimeout(t);
+  }, [readyCountdown, pvpRoom]);
+
   const handlePvpStarted = useCallback(
     (room) => {
       setPvpRoom(room);
       setShowPvpModal(false);
       seenEventIdsRef.current = new Set();
-      resetLocal(room.seed);
-      stateRef.current.started = true;
+      resetLocal(room.seed, 5);
       setPaused(!!room.pausedBy);
     },
     [resetLocal]
@@ -217,6 +252,35 @@ export default function FlappyBirdGame() {
     return () => clearInterval(t);
   }, []);
 
+  const pushLiveFlightState = useCallback(
+    (force = false) => {
+      if (!pvpRoom?.code || !onlineUser?.key) return;
+      const now = Date.now();
+      if (!force && now - lastPushAtRef.current < 180) return;
+      lastPushAtRef.current = now;
+      const st = stateRef.current;
+      apiArenaRoom({
+        action: 'sync',
+        game: 'flappy',
+        code: pvpRoom.code,
+        userKey: onlineUser.key,
+        score: st.score,
+        progress: Math.floor(st.dist),
+        extra: { y: Math.round(st.birdY), v: Math.round(st.birdV), dist: Math.round(st.dist) },
+        status: st.dead ? 'lost' : 'playing',
+      }).catch(() => {});
+    },
+    [pvpRoom?.code, onlineUser?.key]
+  );
+
+  // Periodic live position broadcast (every 350ms) so opponents see real-time flight
+  useEffect(() => {
+    if (!pvpRoom?.code || pvpRoom.status !== 'playing' || paused || dead || readyCountdown > 0) return;
+    const t = setInterval(() => pushLiveFlightState(false), 350);
+    return () => clearInterval(t);
+  }, [pvpRoom?.code, pvpRoom?.status, paused, dead, readyCountdown, pushLiveFlightState]);
+
+  // High-frequency poll (350ms) in PvP so opponents' flight & flaps animate smoothly
   useEffect(() => {
     if (!pvpRoom?.code || !onlineUser?.key) return;
     const code = pvpRoom.code;
@@ -237,6 +301,24 @@ export default function FlappyBirdGame() {
           }
           setPvpRoom(r);
           setPaused(!!r.pausedBy);
+
+          if (Array.isArray(r.players)) {
+            r.players.forEach((pl) => {
+              if (pl.key === onlineUser.key) return;
+              const ex = pl.extra;
+              if (ex && typeof ex.y === 'number') {
+                const cur = oppPhysicsRef.current[pl.key] || { y: ex.y, v: ex.v || 0, dist: ex.dist || 0 };
+                oppPhysicsRef.current[pl.key] = {
+                  ...cur,
+                  targetY: ex.y,
+                  targetV: ex.v || 0,
+                  dist: ex.dist ?? cur.dist,
+                  lastSyncAt: performance.now(),
+                };
+              }
+            });
+          }
+
           if (Array.isArray(data.events?.items)) {
             const newCheers = data.events.items.filter(
               (ev) => ev.type === 'cheer' && !seenEventIdsRef.current.has(ev.id)
@@ -251,7 +333,7 @@ export default function FlappyBirdGame() {
           }
         }
       } catch {}
-    }, 1000);
+    }, 350);
     return () => clearInterval(timer);
   }, [pvpRoom?.code, pvpRoom?.seed, onlineUser?.key, handlePvpStarted]);
 
@@ -265,11 +347,15 @@ export default function FlappyBirdGame() {
       last = now;
       const st = stateRef.current;
 
-      if (!paused && !st.dead) {
+      if (!paused && !st.dead && st.countdown <= 0) {
         st.groundScroll = (st.groundScroll + (st.started ? PIPE_SPEED : 60) * dt) % 24;
       }
 
-      if (!paused && st.started && !st.dead) {
+      if (!paused && st.countdown > 0) {
+        // Bob gently at starting line during 5s countdown
+        st.birdY = PLAY_H / 2 + Math.sin(now / 180) * 6;
+        st.birdV = 0;
+      } else if (!paused && st.started && !st.dead) {
         st.birdV += GRAVITY * dt;
         st.birdY += st.birdV * dt;
         st.dist += PIPE_SPEED * dt;
@@ -277,17 +363,7 @@ export default function FlappyBirdGame() {
         if (st.birdY > PLAY_H - 12 || st.birdY < 12) {
           st.dead = true;
           setDead(true);
-          if (pvpRoom && onlineUser) {
-            apiArenaRoom({
-              action: 'sync',
-              game: 'flappy',
-              code: pvpRoom.code,
-              userKey: onlineUser.key,
-              score: st.score,
-              progress: Math.floor(st.dist),
-              status: 'lost',
-            }).catch(() => {});
-          }
+          pushLiveFlightState(true);
         }
 
         for (const p of st.pipes) {
@@ -296,34 +372,14 @@ export default function FlappyBirdGame() {
             p.passed = true;
             st.score += 1;
             setScore(st.score);
-            if (pvpRoom && onlineUser) {
-              apiArenaRoom({
-                action: 'sync',
-                game: 'flappy',
-                code: pvpRoom.code,
-                userKey: onlineUser.key,
-                score: st.score,
-                progress: Math.floor(st.dist),
-                status: 'playing',
-              }).catch(() => {});
-            }
+            pushLiveFlightState(true);
           }
 
           if (95 + 12 > p.x && 95 - 12 < p.x + PIPE_W) {
             if (st.birdY - 10 < p.topH || st.birdY + 10 > p.topH + PIPE_GAP) {
               st.dead = true;
               setDead(true);
-              if (pvpRoom && onlineUser) {
-                apiArenaRoom({
-                  action: 'sync',
-                  game: 'flappy',
-                  code: pvpRoom.code,
-                  userKey: onlineUser.key,
-                  score: st.score,
-                  progress: Math.floor(st.dist),
-                  status: 'lost',
-                }).catch(() => {});
-              }
+              pushLiveFlightState(true);
             }
           }
 
@@ -338,27 +394,34 @@ export default function FlappyBirdGame() {
         }
       }
 
+      // Smoothly interpolate/extrapolate opponents' real flight
+      if (!paused && st.countdown <= 0) {
+        Object.values(oppPhysicsRef.current).forEach((opp) => {
+          if (typeof opp.targetY === 'number') {
+            opp.v = opp.targetV ?? opp.v;
+            opp.y += (opp.targetY - opp.y) * Math.min(1, dt * 10);
+          }
+        });
+      }
+
       const canvas = canvasRef.current;
       if (canvas) {
         const ctx = canvas.getContext('2d');
         ctx.imageSmoothingEnabled = false;
         ctx.clearRect(0, 0, W, H);
 
-        // 1. Classic Sky
         const sky = ctx.createLinearGradient(0, 0, 0, PLAY_H);
         sky.addColorStop(0, '#62BEC9');
         sky.addColorStop(1, '#9FE7EE');
         ctx.fillStyle = sky;
         ctx.fillRect(0, 0, W, PLAY_H);
 
-        // Sparkle stars in sky
         ctx.fillStyle = 'rgba(255,255,255,0.65)';
         [[330, 55], [375, 95], [295, 115], [395, 45]].forEach(([sx, sy]) => {
           ctx.fillRect(sx - 3, sy, 7, 2);
           ctx.fillRect(sx, sy - 3, 2, 7);
         });
 
-        // 2. Pixel Clouds
         ctx.fillStyle = '#EFFBFC';
         for (let cx = -20; cx < W + 60; cx += 95) {
           ctx.beginPath();
@@ -368,14 +431,12 @@ export default function FlappyBirdGame() {
           ctx.fill();
         }
 
-        // 3. Distant City Silhouette
         ctx.fillStyle = '#B8E5D8';
         [10, 48, 92, 130, 178, 224, 270, 315, 360].forEach((bx, idx) => {
           const bh = 38 + (idx % 3) * 18;
           ctx.fillRect(bx, PLAY_H - 22 - bh, 32, bh);
         });
 
-        // 4. Bushes along horizon
         ctx.fillStyle = '#6BD458';
         for (let bx = 0; bx < W + 40; bx += 36) {
           ctx.beginPath();
@@ -383,12 +444,10 @@ export default function FlappyBirdGame() {
           ctx.fill();
         }
 
-        // 5. Classic Pipes (every 10th pipe is checkered milestone like reference!)
         for (const p of st.pipes) {
           drawClassicPipe(ctx, p.x, p.topH, PIPE_GAP, p.idx % 10 === 0);
         }
 
-        // 6. Ground with animated diagonal grass stripe
         ctx.fillStyle = '#73BF2E';
         ctx.fillRect(0, PLAY_H, W, 14);
         ctx.fillStyle = '#9CE659';
@@ -413,42 +472,70 @@ export default function FlappyBirdGame() {
         ctx.fillStyle = '#DED895';
         ctx.fillRect(0, PLAY_H + 14, W, GROUND_H - 14);
 
-        // 7. PvP Opponents as distinct colored pixel birds
         const myIndex = pvpRoom?.players?.findIndex((pl) => pl.key === onlineUser?.key) ?? 0;
         const myPalette = BIRD_PALETTES[Math.max(0, myIndex) % BIRD_PALETTES.length];
         if (pvpRoom && Array.isArray(pvpRoom.players)) {
           pvpRoom.players.forEach((pl, idx) => {
             if (pl.key === onlineUser?.key || pl.status === 'left' || pl.status === 'lost') return;
             const pal = BIRD_PALETTES[idx % BIRD_PALETTES.length];
-            const gy = 130 + ((idx * 58 + (pl.score || 0) * 26) % (PLAY_H - 210));
-            const gx = 95 + ((pl.score || 0) - st.score) * 26;
-            const clampedX = Math.max(26, Math.min(W - 26, gx));
-            drawPixelBird(ctx, clampedX, gy, 0, pal, (now / 150 + idx) % 1, 0.72, pl.name.slice(0, 7));
+            const oppPhys = oppPhysicsRef.current[pl.key];
+            const gy = oppPhys?.y ?? PLAY_H / 2 + (idx - 1) * 18;
+            const gAngle = oppPhys ? oppPhys.v / 520 : 0;
+            const gx = 95 + ((oppPhys?.dist ?? st.dist) - st.dist) * 0.15;
+            const clampedX = Math.max(30, Math.min(W - 30, gx));
+            drawPixelBird(
+              ctx,
+              clampedX,
+              gy,
+              gAngle,
+              pal,
+              (now / 130 + idx) % 1,
+              0.78,
+              pl.name.slice(0, 8),
+              false
+            );
           });
         }
 
-        // 8. My Pixel Bird
+        // Player's own bird is highlighted!
         drawPixelBird(
           ctx,
           95,
           st.birdY,
           st.birdV / 520,
           myPalette,
-          (now / 120) % 1,
-          st.dead ? 0.5 : 1,
-          pvpRoom ? 'Bạn' : ''
+          (now / 110) % 1,
+          st.dead ? 0.45 : 1,
+          pvpRoom ? `★ ${onlineUser?.name?.slice(0, 8) || 'Bạn'}` : '',
+          !!pvpRoom && !st.dead
         );
 
-        // 9. Big Pixel Score at top center like reference image
-        ctx.font = '900 34px monospace';
-        ctx.textAlign = 'center';
-        ctx.lineWidth = 5;
-        ctx.strokeStyle = '#1E1B18';
-        ctx.strokeText(String(st.score), W / 2, 52);
-        ctx.fillStyle = '#FFFFFF';
-        ctx.fillText(String(st.score), W / 2, 52);
+        // Starting 5s Countdown Overlay on Canvas
+        if (st.countdown > 0) {
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.45)';
+          ctx.fillRect(0, 0, W, PLAY_H);
+          ctx.textAlign = 'center';
+          ctx.lineWidth = 5;
+          ctx.strokeStyle = '#1E1B18';
+          ctx.font = '900 18px sans-serif';
+          ctx.strokeText('Chuẩn bị tại vạch xuất phát...', W / 2, PLAY_H / 2 - 58);
+          ctx.fillStyle = '#FEF08A';
+          ctx.fillText('Chuẩn bị tại vạch xuất phát...', W / 2, PLAY_H / 2 - 58);
 
-        // 10. Bottom Race Progress Bar with checkered flag (like reference image 2)
+          ctx.font = '900 68px monospace';
+          ctx.strokeText(String(st.countdown), W / 2, PLAY_H / 2 + 12);
+          ctx.fillStyle = '#4ADE80';
+          ctx.fillText(String(st.countdown), W / 2, PLAY_H / 2 + 12);
+        } else {
+          ctx.font = '900 34px monospace';
+          ctx.textAlign = 'center';
+          ctx.lineWidth = 5;
+          ctx.strokeStyle = '#1E1B18';
+          ctx.strokeText(String(st.score), W / 2, 52);
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillText(String(st.score), W / 2, 52);
+        }
+
         if (pvpRoom) {
           const barX = 40;
           const barW = W - 80;
@@ -458,7 +545,7 @@ export default function FlappyBirdGame() {
           ctx.fillStyle = '#F8FAFC';
           ctx.fillRect(barX, barY, barW, 4);
           const pct = Math.min(1, st.score / 30);
-          ctx.fillStyle = '#EF4444';
+          ctx.fillStyle = '#10B981';
           ctx.beginPath();
           ctx.moveTo(barX + pct * barW, barY);
           ctx.lineTo(barX + pct * barW - 5, barY - 8);
@@ -474,13 +561,14 @@ export default function FlappyBirdGame() {
     };
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [paused, pvpRoom, onlineUser]);
+  }, [paused, pvpRoom, onlineUser, pushLiveFlightState]);
 
   const flap = useCallback(() => {
-    if (paused || stateRef.current.dead) return;
+    if (paused || stateRef.current.dead || stateRef.current.countdown > 0) return;
     stateRef.current.started = true;
     stateRef.current.birdV = JUMP_V;
-  }, [paused]);
+    pushLiveFlightState(false);
+  }, [paused, pushLiveFlightState]);
 
   useEffect(() => {
     const onKey = (e) => {
@@ -511,7 +599,7 @@ export default function FlappyBirdGame() {
       <header className="flex items-center justify-between gap-2 pb-3 border-b border-slate-800/80">
         <h1 onClick={() => setFlipKey((k) => k + 1)} className="text-xl font-black cursor-pointer select-none flex">
           {titleChars.map((item, idx) => (
-            <span key={`${flipKey}-${idx}`} style={{ animationDelay: `${idx * 25}ms` }} className={`fb-drop ${item.highlight ? 'text-sky-400' : 'text-white'}`}>
+            <span key={`${flipKey}-${idx}`} style={{ animationDelay: `${idx * 25}ms` }} className={`fb-drop ${item.highlight ? 'text-amber-400' : 'text-white'}`}>
               {item.char}
             </span>
           ))}
@@ -558,20 +646,21 @@ export default function FlappyBirdGame() {
         <div className="mt-2 rounded-xl bg-slate-900/90 border border-amber-400/40 px-3 py-2 flex flex-wrap gap-1.5 text-xs">
           {pvpRoom.players.map((p, idx) => {
             const pal = BIRD_PALETTES[idx % BIRD_PALETTES.length];
+            const isMe = p.key === onlineUser?.key;
             return (
               <span
                 key={p.key}
                 className={`px-2 py-0.5 rounded-lg border font-bold flex items-center gap-1.5 ${
                   p.status === 'lost' || p.status === 'left'
                     ? 'bg-rose-950/60 border-rose-500/40 text-rose-300'
-                    : p.key === onlineUser?.key
-                    ? 'bg-emerald-500/15 border-emerald-400/50 text-emerald-300'
+                    : isMe
+                    ? 'bg-emerald-500/25 border-emerald-300 text-emerald-200 ring-1 ring-emerald-400'
                     : 'bg-slate-800 border-slate-700 text-slate-200'
                 }`}
               >
                 <span className="w-2.5 h-2.5 rounded-full inline-block border border-black/50" style={{ backgroundColor: pal.body }} />
                 <span>
-                  {p.name}: {p.key === onlineUser?.key ? score : p.score || 0}
+                  {isMe ? `★ ${p.name} (Bạn)` : p.name}: {isMe ? score : p.score || 0}
                   {p.status === 'lost' ? ' (Loại)' : ''}
                 </span>
               </span>

@@ -549,13 +549,28 @@ export default function AppsPortal({ onOpenApp, isStudioMode = false }) {
       version: 'v1.0.0',
       category: 'Game Trí Tuệ • Sinh tồn',
       description: 'Cùng bay qua đường ống, người bị loại có thể theo dõi & cổ vũ.',
-      emoji: '🐦',
-      glowColor: 'rgba(56, 189, 248, 0.24)',
-      rippleColor: 'rgba(56, 189, 248, 0.36)',
+      emoji: (
+        <svg viewBox="0 0 18 14" className="w-8 h-8" style={{ shapeRendering: 'crispEdges' }}>
+          <rect x="4" y="1" width="9" height="1" fill="#1E1B18" />
+          <rect x="2" y="2" width="2" height="1" fill="#1E1B18" />
+          <rect x="13" y="2" width="2" height="2" fill="#1E1B18" />
+          <rect x="1" y="3" width="1" height="6" fill="#1E1B18" />
+          <rect x="4" y="2" width="9" height="8" fill="#FACC15" />
+          <rect x="2" y="3" width="2" height="6" fill="#FACC15" />
+          <rect x="3" y="9" width="10" height="2" fill="#CA8A04" />
+          <rect x="9" y="2" width="4" height="4" fill="#FFFFFF" />
+          <rect x="11" y="3" width="2" height="2" fill="#1E1B18" />
+          <rect x="2" y="5" width="4" height="3" fill="#FEF08A" stroke="#1E1B18" strokeWidth="1" />
+          <rect x="10" y="7" width="7" height="4" fill="#EF4444" stroke="#1E1B18" strokeWidth="1" />
+          <rect x="3" y="11" width="9" height="1" fill="#1E1B18" />
+        </svg>
+      ),
+      glowColor: 'rgba(250, 204, 21, 0.24)',
+      rippleColor: 'rgba(250, 204, 21, 0.36)',
       accentClass:
-        'from-sky-500/15 via-slate-800/90 to-slate-900 border-sky-400/40 hover:border-sky-400/90 hover:shadow-[0_18px_40px_rgba(0,0,0,0.55),0_0_28px_rgba(56,189,248,0.22)]',
-      badgeClass: 'bg-sky-400/15 text-sky-300 border-sky-400/30',
-      buttonClass: 'bg-sky-400 hover:bg-sky-300 text-slate-950',
+        'from-amber-500/15 via-slate-800/90 to-slate-900 border-amber-400/40 hover:border-amber-400/90 hover:shadow-[0_18px_40px_rgba(0,0,0,0.55),0_0_28px_rgba(250,204,21,0.22)]',
+      badgeClass: 'bg-amber-400/15 text-amber-300 border-amber-400/30',
+      buttonClass: 'bg-amber-400 hover:bg-amber-300 text-slate-950',
       icon: Gamepad2,
     },
     {
