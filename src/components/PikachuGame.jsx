@@ -12,6 +12,8 @@ import {
   Swords,
   LogOut,
   Clock,
+  Maximize2,
+  Minimize2,
 } from 'lucide-react';
 import PikachuSoloModal from './PikachuSoloModal';
 import ConfirmLeaveModal from './ConfirmLeaveModal';
@@ -454,6 +456,41 @@ export default function PikachuGame() {
   const [showNewbieTip, setShowNewbieTip] = useState(true);
   const [confirmLeaveOpen, setConfirmLeaveOpen] = useState(false);
   const [rematchLoading, setRematchLoading] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isPortrait, setIsPortrait] = useState(() =>
+    typeof window !== 'undefined' ? window.innerHeight > window.innerWidth : false
+  );
+  const gameRootRef = useRef(null);
+
+  useEffect(() => {
+    const onResize = () => setIsPortrait(window.innerHeight > window.innerWidth);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  const toggleFullscreenLandscape = useCallback(async () => {
+    const next = !isFullscreen;
+    setIsFullscreen(next);
+    try {
+      if (next) {
+        if (gameRootRef.current?.requestFullscreen && !document.fullscreenElement) {
+          await gameRootRef.current.requestFullscreen();
+        }
+        if (window.screen?.orientation?.lock) {
+          await window.screen.orientation.lock('landscape').catch(() => {});
+        }
+      } else {
+        if (document.fullscreenElement && document.exitFullscreen) {
+          await document.exitFullscreen().catch(() => {});
+        }
+        if (window.screen?.orientation?.unlock) {
+          window.screen.orientation.unlock();
+        }
+      }
+    } catch {
+      // fallback CSS fullscreen landscape works even when OS blocks native API
+    }
+  }, [isFullscreen]);
 
   const handleSoloStarted = useCallback((room, serverNow) => {
     playJoinSound();
@@ -525,6 +562,9 @@ export default function PikachuGame() {
         const data = await apiGetPikachuRoom(roomCode);
         if (data?.room?.status === 'playing' && data.room.seed !== currentSeed) {
           handleSoloStarted(data.room, data.serverNow);
+        } else if (data?.room?.status === 'waiting') {
+          setSoloRoom(data.room);
+          setShowSoloModal(true);
         }
       } catch {
         // ignore
@@ -814,8 +854,27 @@ export default function PikachuGame() {
     return matchPath.map((pt) => `${pt.c * 100 + 50},${pt.r * 100 + 50}`).join(' ');
   }, [matchPath]);
 
+  const needCssRotate = isFullscreen && isPortrait;
+
   return (
-    <div className="flex flex-col min-h-full bg-gradient-to-b from-[#2B1952] via-[#1C1238] to-[#140D29] text-white pb-6 px-2 sm:px-5">
+    <div
+      ref={gameRootRef}
+      style={
+        needCssRotate
+          ? {
+              width: '100dvh',
+              height: '100dvw',
+              transform: 'rotate(90deg) translateY(-100%)',
+              transformOrigin: 'top left',
+            }
+          : undefined
+      }
+      className={
+        isFullscreen
+          ? 'fixed top-0 left-0 z-50 bg-gradient-to-b from-[#2B1952] via-[#1C1238] to-[#140D29] text-white flex flex-col p-1.5 sm:p-2 overflow-hidden w-dvw h-dvh'
+          : 'flex flex-col min-h-full bg-gradient-to-b from-[#2B1952] via-[#1C1238] to-[#140D29] text-white pb-6 px-2 sm:px-5'
+      }
+    >
       <style>{`
         @keyframes duchvLetterDrop {
           0% { opacity: 0; transform: translateY(-14px) rotateX(-80deg) scale(0.9); }
@@ -902,11 +961,67 @@ export default function PikachuGame() {
               <RotateCcw className="w-4 h-4 text-amber-300" />
             </button>
           )}
+          <button
+            onClick={toggleFullscreenLandscape}
+            title={isFullscreen ? 'Thu nhỏ' : 'Toàn màn hình ngang'}
+            className="p-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 transition hover:-translate-y-0.5 cursor-pointer"
+          >
+            {isFullscreen ? (
+              <Minimize2 className="w-4 h-4 text-lime-300" />
+            ) : (
+              <Maximize2 className="w-4 h-4 text-lime-300" />
+            )}
+          </button>
         </div>
       </div>
 
+      {/* Compact Landscape Bar when Fullscreen */}
+      {isFullscreen && (
+        <div className="flex items-center justify-between gap-2 px-2 py-1 mb-1 rounded-xl bg-slate-950/75 border border-indigo-400/25 text-[11px] shrink-0">
+          <div className="flex items-center gap-2 font-bold">
+            <span className="font-mono font-black text-amber-300">
+              {String(Math.floor(timeLeft / 60)).padStart(2, '0')}:{String(timeLeft % 60).padStart(2, '0')}
+            </span>
+            <span className="text-sky-300">M{level}</span>
+            <span className="text-amber-300">{score}đ</span>
+            <button
+              onClick={handleShuffle}
+              disabled={shufflesLeft <= 0 || paused}
+              className="px-1.5 py-0.5 rounded bg-violet-500/30 text-violet-200 font-bold disabled:opacity-40 cursor-pointer"
+            >
+              Đảo:{shufflesLeft}
+            </button>
+            <button
+              onClick={handleHint}
+              disabled={hintsLeft <= 0 || paused}
+              className="px-1.5 py-0.5 rounded bg-emerald-500/30 text-emerald-200 font-bold disabled:opacity-40 cursor-pointer"
+            >
+              Gợi:{hintsLeft}
+            </button>
+          </div>
+          {soloRoom && Array.isArray(soloRoom.players) && (
+            <div className="flex items-center gap-1.5 overflow-x-auto max-w-[55%]">
+              {soloRoom.players
+                .filter((p) => p.key !== onlineUser?.key)
+                .map((p) => (
+                  <span
+                    key={p.key}
+                    className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${
+                      p.status === 'left'
+                        ? 'bg-rose-500/25 text-rose-300 line-through'
+                        : 'bg-slate-800 text-slate-200'
+                    }`}
+                  >
+                    {p.name.slice(0, 6)}:{p.score || 0}
+                  </span>
+                ))}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Newbie Hint Banner at Top */}
-      {showNewbieTip && (
+      {!isFullscreen && showNewbieTip && (
         <div className="max-w-[860px] w-full mx-auto mb-1.5 rounded-xl bg-indigo-950/80 border border-amber-400/35 px-3 py-1.5 flex items-center justify-between gap-2 text-[11px] text-amber-100">
           <span>
             💡 <strong className="text-amber-300">Mẹo cho người mới:</strong> Khi bí đường, bấm nút{' '}
@@ -924,7 +1039,7 @@ export default function PikachuGame() {
       )}
 
       {/* Sticky Top Wrapper: Opponents + HUD + Countdown Timer */}
-      <div className="sticky top-0 z-30 bg-[#1C1238]/95 backdrop-blur-md pt-1 pb-1.5 -mx-2 px-2 sm:-mx-5 sm:px-5 border-b border-indigo-400/20 shadow-md">
+      <div className={isFullscreen ? 'hidden' : 'sticky top-0 z-30 bg-[#1C1238]/95 backdrop-blur-md pt-1 pb-1.5 -mx-2 px-2 sm:-mx-5 sm:px-5 border-b border-indigo-400/20 shadow-md'}>
       {/* Live Multi-Player PvP Scoreboard (up to 5 players) */}
       {soloRoom && Array.isArray(soloRoom.players) && (
         <div className="max-w-[820px] w-full mx-auto mb-1.5 rounded-2xl bg-[#1E1B4B]/90 border border-amber-400/40 px-3 py-2 flex flex-wrap items-center justify-center gap-2 text-xs">
@@ -1303,13 +1418,24 @@ export default function PikachuGame() {
                   </div>
                   <div className="flex gap-2">
                     <button
-                      onClick={() => {
-                        setSoloRoom(null);
-                        handleRestartGame();
+                      onClick={async () => {
+                        try {
+                          const d = await apiPikachuRoom({
+                            action: 'back_to_lobby',
+                            code: soloRoom.code,
+                          });
+                          if (d?.room) {
+                            setSoloRoom(d.room);
+                            setShowSoloModal(true);
+                          }
+                        } catch {
+                          setSoloRoom(null);
+                          setShowSoloModal(true);
+                        }
                       }}
-                      className="flex-1 py-2.5 rounded-xl bg-slate-800 text-slate-200 font-bold text-xs cursor-pointer"
+                      className="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs cursor-pointer"
                     >
-                      Chơi đơn
+                      Về phòng
                     </button>
                     <button
                       disabled={rematchLoading}

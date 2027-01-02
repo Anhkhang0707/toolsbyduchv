@@ -63,7 +63,7 @@ export default function PikachuSoloModal({
 
   // Host room settings
   const [maxPlayers, setMaxPlayers] = useState(5);
-  const [durationSec, setDurationSec] = useState(180);
+  const [durationSec, setDurationSec] = useState(600);
   const [stages, setStages] = useState(['static']);
   const [boardSize, setBoardSize] = useState('9x16');
   const [startLevel, setStartLevel] = useState(1);
@@ -118,6 +118,12 @@ export default function PikachuSoloModal({
       .then(setLeaderboard)
       .catch(() => {});
   }, [tab]);
+
+  useEffect(() => {
+    setWaitingRoom(
+      room?.status === 'waiting' || room?.status === 'countdown' ? room : null
+    );
+  }, [room]);
 
   // Poll waiting/countdown room + chat until game starts or host closes
   useEffect(() => {
@@ -599,7 +605,7 @@ export default function PikachuSoloModal({
                         <div>
                           <label className="text-slate-400 font-bold block mb-1">Thời gian (giây, 30–3600)</label>
                           <div className="flex gap-1">
-                            {[120, 180, 300].map((sec) => (
+                            {[300, 420, 600].map((sec) => (
                               <button
                                 key={sec}
                                 type="button"
@@ -896,8 +902,8 @@ export default function PikachuSoloModal({
                         <span className="font-bold text-white">{entry.name}</span>
                       </div>
                       <div className="font-bold text-[11px]">
-                        <span className="text-emerald-400">{entry.wins}T</span> /{' '}
-                        <span className="text-rose-400">{entry.losses}B</span>
+                        <span className="text-emerald-400">{entry.wins}W</span> /{' '}
+                        <span className="text-rose-400">{entry.losses}L</span>
                       </div>
                     </div>
                   ))

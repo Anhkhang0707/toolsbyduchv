@@ -17,6 +17,10 @@ import CaroGame from './components/CaroGame';
 import SokobanGame from './components/SokobanGame';
 import HashiGame from './components/HashiGame';
 import AppleWormGame from './components/AppleWormGame';
+import ZumaGame from './components/ZumaGame';
+import GoldMinerGame from './components/GoldMinerGame';
+import FlappyBirdGame from './components/FlappyBirdGame';
+import BejeweledGame from './components/BejeweledGame';
 import { DEFAULT_CONTACTS, INITIAL_SESSIONS } from './data/templates';
 import { formatVietnamDateWithWeekday, getVietnamDateISO } from './utils/splitLogic';
 import { normalizeMemberKey } from './utils/qrStorage';
@@ -38,6 +42,10 @@ export default function App() {
       const pvpGame = params.get('pvpGame');
       if (pvpGame && ['chess', 'xiangqi', 'caro', 'minesweeper'].includes(pvpGame)) {
         return pvpGame;
+      }
+      const arenaGame = params.get('arenaGame');
+      if (arenaGame && ['minesweeper', 'g2048', 'zuma', 'goldminer', 'flappy', 'bejeweled'].includes(arenaGame)) {
+        return arenaGame === 'g2048' ? 'game2048' : arenaGame;
       }
     }
     return ENTRY_APP;
@@ -206,6 +214,10 @@ export default function App() {
     'sokoban',
     'hashi',
     'appleworm',
+    'zuma',
+    'goldminer',
+    'flappy',
+    'bejeweled',
   ]);
   const isWideApp = currentApp === 'scoreboard' || GAME_IDS.has(currentApp);
 
@@ -273,6 +285,10 @@ export default function App() {
                 <option value="sokoban">📦 Sokoban</option>
                 <option value="hashi">🌉 Hashiwokakero</option>
                 <option value="appleworm">🍎 Sâu Ăn Táo</option>
+                <option value="zuma">🐸 Bắn Bi Ếch</option>
+                <option value="goldminer">⛏️ Đào Vàng</option>
+                <option value="flappy">🐦 Flappy Bird</option>
+                <option value="bejeweled">💎 Xếp Kim Cương</option>
               </select>
             </div>
           </div>
@@ -311,6 +327,10 @@ export default function App() {
         {currentApp === 'hashi' && <HashiGame />}
 
         {currentApp === 'appleworm' && <AppleWormGame />}
+        {currentApp === 'zuma' && <ZumaGame />}
+        {currentApp === 'goldminer' && <GoldMinerGame />}
+        {currentApp === 'flappy' && <FlappyBirdGame />}
+        {currentApp === 'bejeweled' && <BejeweledGame />}
 
         {currentApp === 'scoreboard' && (
           <div className="flex-1 flex flex-col min-h-[calc(100dvh-44px)]">

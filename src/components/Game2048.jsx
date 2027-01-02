@@ -1,5 +1,8 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { RotateCcw, Undo2, Trophy, ArrowUp, ArrowDown, ArrowLeft, ArrowRight } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { RotateCcw, Undo2, Trophy, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Swords, Pause, Play, LogOut, Zap } from 'lucide-react';
+import ArenaLobbyModal from './ArenaLobbyModal';
+import ConfirmLeaveModal from './ConfirmLeaveModal';
+import { apiArenaRoom, apiGetArenaRoom, loadLocalUser } from '../utils/onlineApi';
 
 const BEST_SCORE_KEY = 'duchv_2048_best_v1';
 const SAVE_KEY = 'duchv_2048_save_v1';
@@ -239,6 +242,79 @@ export default function Game2048() {
 
   const swipeStartRef = useRef(null);
 
+  const initialPvpRoom = useMemo(() => {
+    if (typeof window === 'undefined') return '';
+    const p = new URLSearchParams(window.location.search);
+    return p.get('arenaGame') === 'g2048' ? p.get('arenaRoom') || '' : '';
+  }, []);
+  const [onlineUser, setOnlineUser] = useState(() => loadLocalUser());
+  const [showPvpModal, setShowPvpModal] = useState(() => !!initialPvpRoom);
+  const [pvpRoom, setPvpRoom] = useState(null);
+  const [pvpPaused, setPvpPaused] = useState(false);
+  const [pvpTimeLeft, setPvpTimeLeft] = useState(240);
+  const [garbageCharges, setGarbageCharges] = useState(0);
+  const [garbageAlert, setGarbageAlert] = useState(false);
+  const [confirmLeaveOpen, setConfirmLeaveOpen] = useState(false);
+  const seenEventIdsRef = useRef(new Set());
+
+  const handlePvpStarted = useCallback((room, serverNow) => {
+    setPvpRoom(room);
+    setShowPvpModal(false);
+    setTiles(initTiles());
+    setScore(0);
+    setPrevState(null);
+    setGameOver(false);
+    setHas2048(false);
+    setGarbageCharges(0);
+    seenEventIdsRef.current = new Set();
+    setPvpPaused(!!room.pausedBy);
+    const dur = room.config?.durationSec || 240;
+    const skew = serverNow ? Date.now() - serverNow : 0;
+    const elapsed = room.startedAt ? Math.floor((Date.now() - skew - room.startedAt) / 1000) : 0;
+    setPvpTimeLeft(Math.max(0, dur - elapsed));
+  }, []);
+
+  useEffect(() => {
+    if (!pvpRoom?.code || !onlineUser?.key) return;
+    const code = pvpRoom.code;
+    const curSeed = pvpRoom.seed;
+    const timer = setInterval(async () => {
+      try {
+        const data = await apiGetArenaRoom('g2048', code);
+        if (data?.room) {
+          const r = data.room;
+          if (r.seed !== curSeed && r.status === 'playing') {
+            handlePvpStarted(r, data.serverNow);
+            return;
+          }
+          if (r.status === 'waiting') {
+            setPvpRoom(r);
+            setShowPvpModal(true);
+            return;
+          }
+          setPvpRoom(r);
+          setPvpPaused(!!r.pausedBy);
+          if (!r.pausedBy && r.startedAt && data.serverNow && r.config?.durationSec > 0) {
+            const elapsed = Math.floor((data.serverNow - r.startedAt) / 1000);
+            setPvpTimeLeft(Math.max(0, r.config.durationSec - elapsed));
+          }
+          if (r.config?.obstacles && Array.isArray(data.events?.items)) {
+            const incoming = data.events.items.filter(
+              (ev) => ev.fromKey !== onlineUser.key && ev.type === 'garbage' && !seenEventIdsRef.current.has(ev.id)
+            );
+            if (incoming.length > 0) {
+              incoming.forEach((ev) => seenEventIdsRef.current.add(ev.id));
+              setTiles((prev) => spawnRandomTile(prev));
+              setGarbageAlert(true);
+              setTimeout(() => setGarbageAlert(false), 1600);
+            }
+          }
+        }
+      } catch {}
+    }, 1200);
+    return () => clearInterval(timer);
+  }, [pvpRoom?.code, pvpRoom?.seed, onlineUser?.key, handlePvpStarted]);
+
   useEffect(() => {
     const t = setInterval(() => setFlipKey((k) => k + 1), 30000);
     return () => clearInterval(t);
@@ -257,7 +333,7 @@ export default function Game2048() {
 
   const handleMove = useCallback(
     (dir) => {
-      if (gameOver) return;
+      if (gameOver || pvpPaused || pvpRoom?.status === 'finished') return;
       const res = moveTiles(tiles, dir);
       if (!res.moved) return;
 
@@ -271,14 +347,34 @@ export default function Game2048() {
       setTiles(withNew);
       setScore(nextScore);
 
-      if (!has2048 && withNew.some((t) => t.value >= 2048)) {
+      if (pvpRoom?.config?.obstacles && res.gained >= 64) {
+        setGarbageCharges((c) => c + 1);
+      }
+
+      const reached2048 = withNew.some((t) => t.value >= 2048);
+      if (!has2048 && reached2048) {
         setHas2048(true);
       }
-      if (!canMoveTiles(withNew)) {
+      const noMoves = !canMoveTiles(withNew);
+      if (noMoves) {
         setGameOver(true);
       }
+
+      if (pvpRoom && onlineUser) {
+        apiArenaRoom({
+          action: 'sync',
+          game: 'g2048',
+          code: pvpRoom.code,
+          userKey: onlineUser.key,
+          score: nextScore,
+          progress: Math.max(...withNew.map((t) => t.value), 0),
+          status: reached2048 ? 'won' : noMoves ? 'lost' : 'playing',
+        })
+          .then((d) => d?.room && setPvpRoom(d.room))
+          .catch(() => {});
+      }
     },
-    [tiles, score, gameOver, has2048]
+    [tiles, score, gameOver, has2048, pvpPaused, pvpRoom, onlineUser]
   );
 
   useEffect(() => {
@@ -402,30 +498,119 @@ export default function Game2048() {
       </header>
 
       {/* Toolbar */}
-      <div className="flex items-center justify-between pt-3 pb-3">
-        <button
-          onClick={handleUndo}
-          disabled={!prevState}
-          className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 border border-slate-700 text-xs font-bold text-slate-200 flex items-center gap-1.5 transition hover:-translate-y-0.5 cursor-pointer"
-        >
-          <Undo2 className="w-3.5 h-3.5" />
-          <span>Lùi bước</span>
-        </button>
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-3 pb-2">
+        <div className="flex items-center gap-1.5">
+          <button
+            onClick={() => setShowPvpModal(true)}
+            className={`px-3 py-2 rounded-xl text-xs font-extrabold border flex items-center gap-1.5 cursor-pointer transition ${
+              pvpRoom
+                ? 'bg-emerald-400 text-slate-950 border-emerald-300'
+                : 'bg-amber-400 hover:bg-amber-300 text-slate-950 border-amber-300'
+            }`}
+          >
+            <Swords className="w-3.5 h-3.5" />
+            <span>{pvpRoom ? `PvP #${pvpRoom.code}` : 'PvP'}</span>
+          </button>
 
-        {has2048 && (
-          <span className="text-xs font-extrabold text-lime-300 flex items-center gap-1">
-            <Trophy className="w-3.5 h-3.5" /> Đạt 2048!
-          </span>
+          {!pvpRoom && (
+            <button
+              onClick={handleUndo}
+              disabled={!prevState}
+              className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 border border-slate-700 text-xs font-bold text-slate-200 flex items-center gap-1.5 transition cursor-pointer"
+            >
+              <Undo2 className="w-3.5 h-3.5" />
+              <span>Lùi</span>
+            </button>
+          )}
+        </div>
+
+        {pvpRoom ? (
+          <div className="flex items-center gap-1.5">
+            {pvpRoom.config?.obstacles && (
+              <button
+                disabled={garbageCharges <= 0 || pvpPaused}
+                onClick={async () => {
+                  if (garbageCharges <= 0) return;
+                  setGarbageCharges((c) => Math.max(0, c - 1));
+                  await apiArenaRoom({
+                    action: 'event',
+                    game: 'g2048',
+                    code: pvpRoom.code,
+                    userKey: onlineUser.key,
+                    userName: onlineUser.name,
+                    item: { type: 'garbage', val: 2 },
+                  }).catch(() => {});
+                }}
+                className="px-2.5 py-2 rounded-xl bg-rose-500 hover:bg-rose-400 disabled:opacity-40 text-white text-xs font-extrabold flex items-center gap-1 cursor-pointer"
+              >
+                <Zap className="w-3.5 h-3.5" />
+                <span>Gửi cản trở ({garbageCharges})</span>
+              </button>
+            )}
+            <button
+              onClick={async () => {
+                const next = !pvpPaused;
+                setPvpPaused(next);
+                const d = await apiArenaRoom({
+                  action: 'toggle_pause',
+                  game: 'g2048',
+                  code: pvpRoom.code,
+                  userKey: onlineUser.key,
+                  userName: onlineUser.name,
+                  paused: next,
+                }).catch(() => null);
+                if (d?.room) setPvpRoom(d.room);
+              }}
+              className="p-2 rounded-xl bg-slate-800 border border-slate-700 text-slate-200 cursor-pointer"
+            >
+              {pvpPaused ? <Play className="w-4 h-4 text-emerald-300" /> : <Pause className="w-4 h-4" />}
+            </button>
+            <button
+              onClick={() => setConfirmLeaveOpen(true)}
+              className="p-2 rounded-xl bg-rose-500/20 border border-rose-400/40 text-rose-200 cursor-pointer"
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
+          </div>
+        ) : (
+          <button
+            onClick={handleRestart}
+            className="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 transition hover:-translate-y-0.5 cursor-pointer"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Chơi lại</span>
+          </button>
         )}
-
-        <button
-          onClick={handleRestart}
-          className="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 transition hover:-translate-y-0.5 cursor-pointer"
-        >
-          <RotateCcw className="w-3.5 h-3.5" />
-          <span>Chơi lại</span>
-        </button>
       </div>
+
+      {/* PvP Scoreboard */}
+      {pvpRoom && Array.isArray(pvpRoom.players) && (
+        <div className="mb-2 rounded-2xl bg-slate-900/90 border border-amber-400/40 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex flex-wrap gap-1.5">
+            {pvpRoom.players.map((p) => (
+              <span
+                key={p.key}
+                className={`px-2 py-0.5 rounded-lg border font-bold ${
+                  p.key === onlineUser?.key
+                    ? 'bg-emerald-500/15 border-emerald-400/50 text-emerald-300'
+                    : 'bg-slate-800 border-slate-700 text-slate-200'
+                }`}
+              >
+                {p.name}: {p.key === onlineUser?.key ? score : p.score || 0}đ
+              </span>
+            ))}
+          </div>
+          <span className="font-mono font-black text-amber-300">
+            {String(Math.floor(pvpTimeLeft / 60)).padStart(2, '0')}:{String(pvpTimeLeft % 60).padStart(2, '0')}
+          </span>
+        </div>
+      )}
+
+      {garbageAlert && (
+        <div className="mb-2 rounded-xl bg-rose-500/20 border border-rose-400 px-3 py-1.5 text-center text-xs font-extrabold text-rose-200 animate-pulse">
+          ⚠️ Đối thủ vừa gửi ô cản trở sang bàn của bạn!
+        </div>
+      )}
 
       {/* 4x4 3D Touch & Keyboard Board */}
       <div
@@ -543,6 +728,76 @@ export default function Game2048() {
           </button>
         </div>
       </div>
+
+      {/* PvP Finished Modal */}
+      {pvpRoom?.status === 'finished' && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+          <div className="w-full max-w-[360px] rounded-3xl bg-[#1E293B] border border-amber-400/50 p-6 text-center space-y-4 shadow-2xl">
+            <div className="text-4xl">{pvpRoom.winner === onlineUser?.key ? '🏆' : '😅'}</div>
+            <h3 className="text-xl font-black text-white">
+              {pvpRoom.winner === onlineUser?.key ? 'Bạn đã thắng!' : 'Kết thúc trận đấu!'}
+            </h3>
+            <div className="rounded-2xl bg-slate-900/80 border border-slate-700 p-3 space-y-1.5 text-xs">
+              {[...(pvpRoom.players || [])]
+                .sort((a, b) => (b.score || 0) - (a.score || 0))
+                .map((p, idx) => (
+                  <div key={p.key} className="flex justify-between">
+                    <span className="font-bold text-white">#{idx + 1} {p.name}</span>
+                    <span className="font-black text-amber-300">{p.score || 0}đ</span>
+                  </div>
+                ))}
+            </div>
+            <div className="flex gap-2">
+              <button
+                onClick={async () => {
+                  const d = await apiArenaRoom({ action: 'back_to_lobby', game: 'g2048', code: pvpRoom.code }).catch(() => null);
+                  if (d?.room) {
+                    setPvpRoom(d.room);
+                    setShowPvpModal(true);
+                  }
+                }}
+                className="flex-1 py-2.5 rounded-xl bg-slate-800 text-slate-200 font-bold text-xs cursor-pointer"
+              >
+                Về phòng
+              </button>
+              <button
+                onClick={async () => {
+                  const d = await apiArenaRoom({ action: 'rematch', game: 'g2048', code: pvpRoom.code }).catch(() => null);
+                  if (d?.room) handlePvpStarted(d.room, d.serverNow);
+                }}
+                className="flex-1 py-2.5 rounded-xl bg-amber-400 text-slate-950 font-extrabold text-xs cursor-pointer"
+              >
+                Đấu lại
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showPvpModal && (
+        <ArenaLobbyModal
+          game="g2048"
+          user={onlineUser}
+          onUserChange={setOnlineUser}
+          room={pvpRoom}
+          initialRoomCode={initialPvpRoom}
+          onRoomStarted={handlePvpStarted}
+          onClose={() => setShowPvpModal(false)}
+        />
+      )}
+
+      <ConfirmLeaveModal
+        open={confirmLeaveOpen}
+        onCancel={() => setConfirmLeaveOpen(false)}
+        onConfirm={async () => {
+          setConfirmLeaveOpen(false);
+          if (pvpRoom && onlineUser) {
+            await apiArenaRoom({ action: 'leave', game: 'g2048', code: pvpRoom.code, userKey: onlineUser.key }).catch(() => {});
+          }
+          setPvpRoom(null);
+          handleRestart();
+        }}
+      />
 
       {/* Footer */}
       <footer className="pt-6 pb-1 text-center">

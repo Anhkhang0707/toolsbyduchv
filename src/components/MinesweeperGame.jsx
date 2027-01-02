@@ -1,13 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Flag, Shovel, Trophy, X, Swords, Pause, Play, LogOut } from 'lucide-react';
-import PvpRoomModal from './PvpRoomModal';
+import ArenaLobbyModal from './ArenaLobbyModal';
 import ConfirmLeaveModal from './ConfirmLeaveModal';
-import { apiPvpRoom, apiGetPvpRoom, loadLocalUser } from '../utils/onlineApi';
+import { apiArenaRoom, apiGetArenaRoom, loadLocalUser } from '../utils/onlineApi';
 
 const LEVELS = [
-  { id: 'easy', label: 'Dễ (9×9)', rows: 9, cols: 9, mines: 10 },
-  { id: 'medium', label: 'Vừa (12×12)', rows: 12, cols: 12, mines: 22 },
-  { id: 'hard', label: 'Khó (14×14)', rows: 14, cols: 14, mines: 35 },
+  { id: 'easy', label: 'Dễ (9×9)', rows: 9, cols: 9, mines: 14 },
+  { id: 'medium', label: 'Vừa (12×12)', rows: 12, cols: 12, mines: 32 },
+  { id: 'hard', label: 'Khó (16×16)', rows: 16, cols: 16, mines: 58 },
+  { id: 'extreme', label: 'Siêu khó (16×22)', rows: 16, cols: 22, mines: 85 },
 ];
 
 const NUM_COLORS = {
@@ -209,17 +210,18 @@ export default function MinesweeperGame() {
   const initialPvpRoom = useMemo(() => {
     if (typeof window === 'undefined') return '';
     const p = new URLSearchParams(window.location.search);
-    return p.get('pvpGame') === 'minesweeper' ? p.get('pvpRoom') || '' : '';
+    return p.get('arenaGame') === 'minesweeper' ? p.get('arenaRoom') || '' : '';
   }, []);
   const [onlineUser, setOnlineUser] = useState(() => loadLocalUser());
   const [showPvpModal, setShowPvpModal] = useState(() => !!initialPvpRoom);
   const [pvpRoom, setPvpRoom] = useState(null);
   const [pvpPaused, setPvpPaused] = useState(false);
   const [confirmLeaveOpen, setConfirmLeaveOpen] = useState(false);
+  const [pvpTimeLeft, setPvpTimeLeft] = useState(0);
 
-  const handlePvpStarted = useCallback((room) => {
-    const lvId = room.config?.levelId || 'easy';
-    const lv = LEVELS.find((l) => l.id === lvId) || LEVELS[0];
+  const handlePvpStarted = useCallback((room, serverNow) => {
+    const lvId = room.config?.levelId || 'medium';
+    const lv = LEVELS.find((l) => l.id === lvId) || LEVELS[1];
     const seededBoard = placeMines(
       createEmptyGrid(lv.rows, lv.cols),
       lv.rows,
@@ -227,7 +229,7 @@ export default function MinesweeperGame() {
       lv.mines,
       -1,
       -1,
-      room.config?.seed || 12345
+      room.seed || 12345
     );
     setPvpRoom(room);
     setShowPvpModal(false);
@@ -237,23 +239,36 @@ export default function MinesweeperGame() {
     setStatus('playing');
     setSeconds(0);
     setPvpPaused(!!room.pausedBy);
+    const dur = room.config?.durationSec || 300;
+    const skew = serverNow ? Date.now() - serverNow : 0;
+    const elapsed = room.startedAt ? Math.floor((Date.now() - skew - room.startedAt) / 1000) : 0;
+    setPvpTimeLeft(Math.max(0, dur - elapsed));
   }, []);
 
   useEffect(() => {
     if (!pvpRoom?.code) return;
     const code = pvpRoom.code;
-    const curSeed = pvpRoom.config?.seed;
+    const curSeed = pvpRoom.seed;
     const timer = setInterval(async () => {
       try {
-        const data = await apiGetPvpRoom('minesweeper', code);
+        const data = await apiGetArenaRoom('minesweeper', code);
         if (data?.room) {
           const r = data.room;
-          if (r.config?.seed !== curSeed && r.status === 'playing') {
-            handlePvpStarted(r);
+          if (r.seed !== curSeed && r.status === 'playing') {
+            handlePvpStarted(r, data.serverNow);
+            return;
+          }
+          if (r.status === 'waiting') {
+            setPvpRoom(r);
+            setShowPvpModal(true);
             return;
           }
           setPvpRoom(r);
           setPvpPaused(!!r.pausedBy);
+          if (!r.pausedBy && r.startedAt && data.serverNow && r.config?.durationSec > 0) {
+            const elapsed = Math.floor((data.serverNow - r.startedAt) / 1000);
+            setPvpTimeLeft(Math.max(0, r.config.durationSec - elapsed));
+          }
           if (r.status === 'finished' && status === 'playing') {
             setStatus(r.winner === onlineUser?.key ? 'won' : 'lost');
           }
@@ -261,7 +276,7 @@ export default function MinesweeperGame() {
       } catch {}
     }, 1200);
     return () => clearInterval(timer);
-  }, [pvpRoom?.code, pvpRoom?.config?.seed, status, onlineUser?.key, handlePvpStarted]);
+  }, [pvpRoom?.code, pvpRoom?.seed, status, onlineUser?.key, handlePvpStarted]);
 
   useEffect(() => {
     try {
@@ -341,13 +356,15 @@ export default function MinesweeperGame() {
       setGrid(lostBoard);
       setStatus('lost');
       if (pvpRoom && onlineUser) {
-        apiPvpRoom({
-          action: 'sync_mine',
+        const opened = lostBoard.flat().filter((x) => x.revealed && !x.mine).length;
+        apiArenaRoom({
+          action: 'sync',
           game: 'minesweeper',
           code: pvpRoom.code,
           userKey: onlineUser.key,
-          openedCount: lostBoard.flat().filter((x) => x.revealed && !x.mine).length,
-          mineStatus: 'lost',
+          score: opened,
+          progress: opened,
+          status: 'lost',
         })
           .then((d) => d?.room && setPvpRoom(d.room))
           .catch(() => {});
@@ -362,13 +379,14 @@ export default function MinesweeperGame() {
 
     if (pvpRoom && onlineUser) {
       const openedCount = next.flat().filter((x) => x.revealed && !x.mine).length;
-      apiPvpRoom({
-        action: 'sync_mine',
+      apiArenaRoom({
+        action: 'sync',
         game: 'minesweeper',
         code: pvpRoom.code,
         userKey: onlineUser.key,
-        openedCount,
-        mineStatus: won ? 'won' : 'playing',
+        score: openedCount,
+        progress: openedCount,
+        status: won ? 'won' : 'playing',
       })
         .then((d) => d?.room && setPvpRoom(d.room))
         .catch(() => {});
@@ -461,7 +479,7 @@ export default function MinesweeperGame() {
             }`}
           >
             <Swords className="w-3.5 h-3.5" />
-            <span>{pvpRoom ? `#${pvpRoom.code}` : '1vs1'}</span>
+            <span>{pvpRoom ? `PvP #${pvpRoom.code}` : 'PvP'}</span>
           </button>
           {pvpRoom && (
             <>
@@ -470,7 +488,7 @@ export default function MinesweeperGame() {
                   const next = !pvpPaused;
                   setPvpPaused(next);
                   try {
-                    const d = await apiPvpRoom({
+                    const d = await apiArenaRoom({
                       action: 'toggle_pause',
                       game: 'minesweeper',
                       code: pvpRoom.code,
@@ -498,25 +516,34 @@ export default function MinesweeperGame() {
         </div>
       </header>
 
-      {/* Live 1vs1 Opponent Bar */}
-      {pvpRoom && pvpRoom.players?.host && (
-        <div className="mt-2 rounded-xl bg-slate-900/90 border border-amber-400/40 px-3 py-2 flex items-center justify-between text-xs">
-          {(() => {
-            const h = pvpRoom.players.host;
-            const g = pvpRoom.players.guest;
-            const totalSafe = level.rows * level.cols - level.mines;
-            return (
-              <>
-                <span className="font-bold text-emerald-300">
-                  {h.name}: {h.openedCount || 0}/{totalSafe}
+      {/* Live Multi-Player PvP Scoreboard */}
+      {pvpRoom && Array.isArray(pvpRoom.players) && (
+        <div className="mt-2 rounded-xl bg-slate-900/90 border border-amber-400/40 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex flex-wrap gap-1.5">
+            {pvpRoom.players.map((p) => {
+              const totalSafe = level.rows * level.cols - level.mines;
+              const isMe = p.key === onlineUser?.key;
+              return (
+                <span
+                  key={p.key}
+                  className={`px-2 py-0.5 rounded-lg border font-bold ${
+                    p.status === 'left' || p.status === 'lost'
+                      ? 'bg-rose-950/60 border-rose-500/40 text-rose-300'
+                      : isMe
+                      ? 'bg-emerald-500/15 border-emerald-400/50 text-emerald-300'
+                      : 'bg-slate-800 border-slate-700 text-slate-200'
+                  }`}
+                >
+                  {p.name}: {p.status === 'left' ? 'Đã thoát' : p.status === 'lost' ? '💥 Nổ mìn' : `${p.score || 0}/${totalSafe}`}
                 </span>
-                <span className="text-[11px] font-black text-amber-300">VS</span>
-                <span className="font-bold text-sky-300">
-                  {g ? `${g.name}: ${g.openedCount || 0}/${totalSafe}` : 'Chờ đối thủ'}
-                </span>
-              </>
-            );
-          })()}
+              );
+            })}
+          </div>
+          {pvpRoom.config?.durationSec > 0 && (
+            <span className="font-mono font-black text-amber-300">
+              {String(Math.floor(pvpTimeLeft / 60)).padStart(2, '0')}:{String(pvpTimeLeft % 60).padStart(2, '0')}
+            </span>
+          )}
         </div>
       )}
 
@@ -658,21 +685,33 @@ export default function MinesweeperGame() {
             </span>
           </div>
           {pvpRoom ? (
-            <button
-              onClick={async () => {
-                try {
-                  const d = await apiPvpRoom({
-                    action: 'rematch',
-                    game: 'minesweeper',
-                    code: pvpRoom.code,
-                  });
-                  if (d?.room) handlePvpStarted(d.room);
-                } catch {}
-              }}
-              className="px-3.5 py-1.5 rounded-xl bg-amber-400 text-slate-950 font-extrabold text-xs cursor-pointer"
-            >
-              Đấu lại
-            </button>
+            <div className="flex gap-1.5">
+              <button
+                onClick={async () => {
+                  try {
+                    const d = await apiArenaRoom({ action: 'back_to_lobby', game: 'minesweeper', code: pvpRoom.code });
+                    if (d?.room) {
+                      setPvpRoom(d.room);
+                      setShowPvpModal(true);
+                    }
+                  } catch {}
+                }}
+                className="px-3 py-1.5 rounded-xl bg-slate-800 text-slate-200 font-bold text-xs cursor-pointer"
+              >
+                Về phòng
+              </button>
+              <button
+                onClick={async () => {
+                  try {
+                    const d = await apiArenaRoom({ action: 'rematch', game: 'minesweeper', code: pvpRoom.code });
+                    if (d?.room) handlePvpStarted(d.room, d.serverNow);
+                  } catch {}
+                }}
+                className="px-3.5 py-1.5 rounded-xl bg-amber-400 text-slate-950 font-extrabold text-xs cursor-pointer"
+              >
+                Đấu lại
+              </button>
+            </div>
           ) : (
             <button
               onClick={() => startNewGame(levelId)}
@@ -691,10 +730,11 @@ export default function MinesweeperGame() {
       )}
 
       {showPvpModal && (
-        <PvpRoomModal
+        <ArenaLobbyModal
           game="minesweeper"
           user={onlineUser}
           onUserChange={setOnlineUser}
+          room={pvpRoom}
           initialRoomCode={initialPvpRoom}
           onRoomStarted={handlePvpStarted}
           onClose={() => setShowPvpModal(false)}
@@ -708,7 +748,7 @@ export default function MinesweeperGame() {
           setConfirmLeaveOpen(false);
           if (pvpRoom && onlineUser) {
             try {
-              await apiPvpRoom({
+              await apiArenaRoom({
                 action: 'leave',
                 game: 'minesweeper',
                 code: pvpRoom.code,

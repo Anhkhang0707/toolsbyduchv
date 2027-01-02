@@ -547,11 +547,40 @@ export async function onRequest(context) {
           ...room.players.map((p) =>
             kv.put(
               `pika_state:${code}:${p.key}`,
-              JSON.stringify({ score: 0, remaining: totalCells, level: startLevel, status: 'playing', updatedAt: Date.now() }),
+              JSON.stringify({ score: 0, remaining: totalCells, level: startLevel, stage: 1, status: 'playing', updatedAt: Date.now() }),
               { expirationTtl: ROOM_TTL }
             )
           ),
         ]);
+        return Response.json({ room, serverNow: Date.now() }, { headers: CORS_HEADERS });
+      }
+
+      if (action === 'back_to_lobby') {
+        const activePlayers = room.players.filter((p) => p.status !== 'left');
+        const totalCells = (room.config?.rows || 9) * (room.config?.cols || 16);
+        const startLevel = room.config?.startLevel || 1;
+        room.status = 'waiting';
+        room.startedAt = null;
+        room.countdownEndAt = null;
+        room.pausedBy = null;
+        room.pausedAt = null;
+        room.winner = null;
+        room.winReason = null;
+        room.statsRecorded = false;
+        room.players = activePlayers.map((p, idx) => ({
+          ...p,
+          isHost: idx === 0,
+          ready: idx === 0,
+          score: 0,
+          remaining: totalCells,
+          level: startLevel,
+          stage: 1,
+          status: 'playing',
+        }));
+        await kv.put(`pika_room:${code}`, JSON.stringify(room), { expirationTtl: ROOM_TTL });
+        if (room.players.length < room.maxPlayers) {
+          await addOpenRoom(kv, room);
+        }
         return Response.json({ room, serverNow: Date.now() }, { headers: CORS_HEADERS });
       }
 
